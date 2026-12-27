@@ -4,6 +4,7 @@ priv const VERSION: str = "1.2.0"
 
 priv struct CliArgs {
     config_path: Option<str> = .None
+    no_config: bool = false
     preset: Option<str> = .None
     logo: Option<str> = .None
     logo_position: Option<str> = .None
@@ -196,6 +197,7 @@ INTERACTIVE, REPO, SHELL & TOOLS:
       --theme-preview        Preview all 15 built-in themes
       --logo-grid            Show image or ASCII logo gallery grid
   -c, --config <PATH>        Path to key=value config file
+      --no-config            Ignore config file and run with built-in defaults
       --json                 Output structured JSON (unique keys + items array)
       --waybar               Output single-line Waybar/Polybar JSON
       --format <FMT>         Output format shortcut (json or waybar)
@@ -664,6 +666,7 @@ priv fn parse_cli(args: Vec<str>) -> Result<CliArgs, str> {
                 continue(next)
             }
             "-c" | "--config" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.config_path = .Some(v); continue(next) }
+            "--no-config" => { reject_eq_val(arg, eq_val)?; out.no_config = true; continue(i + 1) }
             _ => break .Err("unknown option: ${arg}")
         }
     }
@@ -1877,9 +1880,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     if cli.uninstall_hook is .Some(sh) { return uninstall_shell_hook(sh) }
 
     let cfg = Config {}
-    let cfg_path: Option<str> = match cli.config_path.clone() {
-        .Some(p) => .Some(p)
-        .None => default_config_path()
+    let cfg_path: Option<str> = if cli.no_config {
+        .None
+    } else {
+        match cli.config_path.clone() {
+            .Some(p) => .Some(p)
+            .None => default_config_path()
+        }
     }
     if cfg_path is .Some(p) {
         if read_file_opt(p) is .Some(content) {

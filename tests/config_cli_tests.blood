@@ -179,4 +179,6 @@ test "v1.2 fastfetch importer and new cli flags" {
     assert parse_cli(["--layout=bogus"]) is .Err(_)
     assert parse_cli(["--3d-shading=bogus"]) is .Err(_)
     assert parse_cli(["--3d-speed=99"]) is .Err(_)
+    assert parse_cli(["--no-config"]) is .Ok(nc) && nc.no_config
+    assert parse_cli(["--no-config=true"]) is .Err(_)
 }

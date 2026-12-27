@@ -12,6 +12,7 @@ priv fn render_completions(shell: str) -> Result<str, str> {
     match std.text.ascii_lower_str(shell.trim()) {
         "fish" => .Ok("""
 complete -c bloodfetch -s c -l config -d 'Path to config file' -r
+complete -c bloodfetch -l no-config -d 'Ignore config file and use defaults'
 complete -c bloodfetch -s l -l logo -d 'Override ASCII logo' -r
 complete -c bloodfetch -s i -l image -d 'Render image, GIF, WebP, or video' -r
 complete -c bloodfetch -l image-dir -d 'Directory for random image pick' -r
@@ -80,7 +81,7 @@ complete -c bloodfetch -s h -l help -d 'Show help'
 """)
         "bash" => .Ok(r#"_bloodfetch_completions() {
     local cur="${COMP_WORDS[COMP_CWORD]}"
-    local opts="-c --config -l --logo -i --image --image-dir --protocol --symbols --dither --font-ratio --kitty-transport --logo-cache --sound --theme --preset --gradient --gradient-dir --threshold-colors --no-threshold-colors --logo-position --border --no-border --border-style --border-gradient --layout --bars --no-bars --bar-style --center --no-center --vcenter --no-vcenter --icon-style --header-style --palette-style --music-cover --no-music-cover --3d --3d-speed --3d-shading --export-svg --import-fastfetch --all --modules --live --setup --watch --repo --completions --install-completions --init --install-hook --uninstall-hook --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --dump-config --print-default-config --generate-config -V --version -h --help"
+    local opts="-c --config --no-config -l --logo -i --image --image-dir --protocol --symbols --dither --font-ratio --kitty-transport --logo-cache --sound --theme --preset --gradient --gradient-dir --threshold-colors --no-threshold-colors --logo-position --border --no-border --border-style --border-gradient --layout --bars --no-bars --bar-style --center --no-center --vcenter --no-vcenter --icon-style --header-style --palette-style --music-cover --no-music-cover --3d --3d-speed --3d-shading --export-svg --import-fastfetch --all --modules --live --setup --watch --repo --completions --install-completions --init --install-hook --uninstall-hook --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --dump-config --print-default-config --generate-config -V --version -h --help"
     COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
 }
 complete -F _bloodfetch_completions bloodfetch
@@ -90,6 +91,7 @@ complete -F _bloodfetch_completions bloodfetch
 _bloodfetch() {
     _arguments \\
         '(-c --config)'{-c,--config}'[Path to config file]:file:_files' \\
+        '--no-config[Ignore config file and use defaults]' \\
         '(-l --logo)'{-l,--logo}'[Override ASCII logo]:logo:' \\
         '(-i --image)'{-i,--image}'[Render image, GIF, WebP, or video]:file:_files' \\
         '--protocol[Graphics protocol]:proto:(auto kitty kitty-direct sixel iterm octant sextant braille halfblock ascii)' \\
@@ -137,6 +139,7 @@ _bloodfetch "$@"
 """)
         "nushell" | "nu" => .Ok(r#"export extern "bloodfetch" [
     --config(-c): path
+    --no-config
     --logo(-l): string
     --image(-i): path
     --image-dir: path
@@ -186,7 +189,7 @@ _bloodfetch "$@"
 ]
 "#)
         "elvish" => .Ok(r#"set edit:completion:arg-completer[bloodfetch] = {|@words|
-    put --config --logo --image --image-dir --protocol --symbols --dither --theme --preset --gradient --border-gradient --layout --logo-position --icon-style --header-style --palette-style --bar-style --music-cover --no-music-cover --3d --3d-shading --export-svg --import-fastfetch --center --no-center --vcenter --no-vcenter --all --live --setup --repo --completions --install-completions --init --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --version --help
+    put --config --no-config --logo --image --image-dir --protocol --symbols --dither --theme --preset --gradient --border-gradient --layout --logo-position --icon-style --header-style --palette-style --bar-style --music-cover --no-music-cover --3d --3d-shading --export-svg --import-fastfetch --center --no-center --vcenter --no-vcenter --all --live --setup --repo --completions --install-completions --init --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --version --help
 }
 "#)
         _ => .Err("unsupported shell '${shell}' (expected bash, zsh, fish, nushell, or elvish)")
