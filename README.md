@@ -159,24 +159,38 @@ See `man bloodfetch` ([docs/bloodfetch.1](docs/bloodfetch.1)) for the full refer
 
 ```text
 bloodfetch/
-├── main.blood              # CLI, orchestration, live dashboard, render pipeline
-├── config.blood            # Section-aware parser, presets, [[modules]] blocks
-├── render.blood            # Themes (incl. wal/matugen), bento, gradients, SVG, layout
-├── media.blood             # Kitty, Sixel, iTerm2, Octant, Sextant, DIN99d, dithering
-├── threed.blood            # Pure Blood 3D rotating Blood droplet renderer
-├── video.blood             # ffmpeg/ffplay streaming video playback
-├── probe.blood             # Active terminal capability probe (XTVERSION/DA1/Kitty)
-├── cache.blood             # Atomic fast.cache (v=3), media cache, cpu_stat delta
-├── import_ff.blood         # Fastfetch JSONC config importer
-├── repo.blood              # Git repository summary (--repo)
-├── setup.blood             # Interactive TUI configurator (--setup)
-├── shell.blood             # Completions (5 shells), resize-safe init, self-update
-├── sys/{core,hw,extra,ext2}.blood   # 49 offline + 3 opt-in telemetry modules
-├── c/{sysinfo.c,media.c}   # Native C shims (libpng, libjpeg, giflib, libwebp, shm, pty)
-├── tests/*_tests.blood     # Modular test suite (28 tests, 0 inline prod tests)
-├── packaging/PKGBUILD      # Arch/CachyOS packaging
-├── flake.nix               # Nix flake (devShell + app)
-└── docs/bloodfetch.1       # Manual page
+├── src/
+│   ├── main.blood              # CLI, orchestration, live dashboard, render pipeline
+│   ├── config.blood            # Section-aware parser, presets, [[modules]] blocks
+│   ├── cache.blood             # Atomic fast.cache (v=3), media cache, cpu_stat delta
+│   ├── util.blood              # Shared string, path, and parsing helpers
+│   ├── render/
+│   │   ├── render.blood        # Themes (incl. wal/matugen), bento, gradients, SVG, layout
+│   │   ├── logos.blood         # Built-in ASCII distro logos
+│   │   ├── ascii.blood         # Custom ASCII art & frame animation parser
+│   │   └── threed.blood        # Pure Blood 3D rotating Blood droplet renderer
+│   ├── media/
+│   │   ├── media.blood         # Kitty, Sixel, iTerm2, Octant, Sextant, DIN99d, dithering
+│   │   ├── probe.blood         # Active terminal capability probe (XTVERSION/DA1/Kitty)
+│   │   └── video.blood         # ffmpeg/ffplay streaming video playback
+│   ├── sys/
+│   │   ├── core.blood          # OS, host, kernel, uptime, packages, desktop, terminal
+│   │   ├── hw.blood            # CPU, GPU, memory, swap, disk, battery, display
+│   │   ├── extra.blood         # OS age, font, CPU usage, power, sound, wifi, FFI decls
+│   │   └── ext2.blood          # VRAM, GPU usage, ZRAM, failed units, containers, covers
+│   └── features/
+│       ├── setup.blood         # Interactive TUI configurator (--setup)
+│       ├── repo.blood          # Git repository summary (--repo)
+│       ├── shell.blood         # Completions (5 shells), resize-safe init, self-update
+│       └── import_ff.blood     # Fastfetch JSONC config importer
+├── c/                          # Native C shims (libpng, libjpeg, giflib, libwebp, shm, pty)
+├── tests/                      # Modular test suite (28 tests, 0 inline prod tests)
+├── packaging/PKGBUILD          # Arch/CachyOS packaging
+├── docs/                       # Preview screenshot and bloodfetch(1) manual page
+├── flake.nix                   # Nix flake (devShell + app)
+├── install.sh                  # One-line installer (release download + source fallback)
+├── Makefile                    # Build, check, test, lint, install, dist
+└── package.blood               # Blood package manifest & FFI links
 ```
 
 ---
