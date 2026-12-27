@@ -36,11 +36,13 @@ priv struct Config {
     border: bool = false
     border_style: str = "rounded"
     border_color: str = ""
+    border_gradient: str = ""
     border_title: str = ""
     icons: bool = true
     icon_only: bool = false
     icon_style: str = "auto"
     header_style: str = "underline"
+    layout: str = "default"
     palette: bool = true
     palette_block: bool = true
     palette_symbol: str = "●"
@@ -57,6 +59,7 @@ priv struct Config {
     image_dir: str = "~/.config/bloodfetch/logos"
     random_image: bool = false
     keep_logo: bool = false
+    music_cover: bool = false
     protocol: str = "auto"
     symbols: str = "auto"
     dither: str = "none"
@@ -69,6 +72,9 @@ priv struct Config {
     logo_cache: str = "true"
     ascii: str = ""
     ascii_anim: str = ""
+    threed: bool = false
+    threed_speed: f64 = 1.0
+    threed_shading: str = "blocks"
     fps: u64 = 8
     frames: u64 = 0
     infinite: bool = false
@@ -196,6 +202,7 @@ icons            = true          # show icons next to labels
 icon_only        = false         # hide label text, keep icons only
 icon_style       = auto          # auto, nerd, ascii, emoji, none
 header_style     = underline     # underline, pill, gradient, plain
+layout           = default       # default, bento
 separator        = :             # separator between label and value
 disk             = /             # default mount point for disk module
 # live           = false         # continuous refresh monitor (--live)
@@ -211,6 +218,7 @@ banner           = auto          # auto, on, off
 image_dir        = ~/.config/bloodfetch/logos
 random_image     = false         # pick random image from image_dir (3-item LRU)
 keep_logo        = false         # reuse last randomly picked image
+music_cover      = false         # use MPRIS album art as logo when playing
 protocol         = auto          # auto, kitty, kitty-direct, sixel, iterm, octant, sextant, braille, halfblock, ascii
 symbols          = auto          # auto, half, sextant, octant, braille, ascii
 dither           = none          # none, ordered, diffusion
@@ -235,6 +243,7 @@ exit_on_key      = true
 border           = false
 border_style     = rounded       # rounded, single, heavy, double, dashed, brackets, block, ascii
 # border_color   = #b91c1c
+# border_gradient = #ff4e5c,#facc15,#4ade80
 # border_title   = BloodFetch
 
 [palette]
@@ -345,6 +354,7 @@ icons            = ${cfg.icons}
 icon_only        = ${cfg.icon_only}
 icon_style       = ${cfg.icon_style}
 header_style     = ${cfg.header_style}
+layout           = ${cfg.layout}
 separator        = ${cfg.separator}
 disk             = ${cfg.disk_path}
 live             = ${cfg.live}
@@ -363,6 +373,7 @@ image            = ${cfg.image}
 image_dir        = ${cfg.image_dir}
 random_image     = ${cfg.random_image}
 keep_logo        = ${cfg.keep_logo}
+music_cover      = ${cfg.music_cover}
 protocol         = ${cfg.protocol}
 symbols          = ${cfg.symbols}
 dither           = ${cfg.dither}
@@ -387,6 +398,7 @@ exit_on_key      = ${cfg.exit_on_key}
 border           = ${cfg.border}
 border_style     = ${cfg.border_style}
 border_color     = ${cfg.border_color}
+border_gradient  = ${cfg.border_gradient}
 border_title     = ${cfg.border_title}
 
 [palette]
@@ -569,6 +581,12 @@ priv fn apply_config_text(mut cfg: Config, content: str) {
             "icon_only" => if parse_bool(val) is .Some(b) { cfg.icon_only = b }
             "icon_style" => if !val.is_empty() { cfg.icon_style = std.text.ascii_lower_str(val) }
             "header_style" => if !val.is_empty() { cfg.header_style = std.text.ascii_lower_str(val) }
+            "layout" => if !val.is_empty() { cfg.layout = std.text.ascii_lower_str(val) }
+            "border_gradient" => cfg.border_gradient = val
+            "music_cover" => if parse_bool(val) is .Some(b) { cfg.music_cover = b }
+            "threed" | "3d" => if parse_bool(val) is .Some(b) { cfg.threed = b }
+            "threed_speed" | "3d_speed" => if (try std.num.parse_f64(val)).ok() is .Some(sp) && sp >= 0.05 && sp <= 10.0 { cfg.threed_speed = sp }
+            "threed_shading" | "3d_shading" => if !val.is_empty() { cfg.threed_shading = std.text.ascii_lower_str(val) }
             "palette" => if parse_bool(val) is .Some(b) { cfg.palette = b }
             "palette_block" | "block" => if parse_bool(val) is .Some(b) { cfg.palette_block = b }
             "palette_symbol" | "symbol" => if !val.is_empty() { cfg.palette_symbol = val }

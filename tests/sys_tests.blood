@@ -154,3 +154,17 @@ test "ext2 and repo parsers" {
     assert format_git_status_summary(" M a.blood\n?? b.txt\n") == "~1 modified, ?1 untracked"
     assert format_git_status_summary("") == "clean"
 }
+
+test "v1.2 telemetry: vram, zram, failed_units, mpris cover url, and icons" {
+    assert parse_nvidia_vram_csv("1024, 4096\n") == .Some("1.0 GiB / 4.0 GiB (25%)")
+    assert parse_nvidia_vram_csv("0, 0\n") == .None
+    assert parse_zram_mm_stat("1073741824 268435456 500000 0 0") == .Some((1073741824, 268435456))
+    assert format_zram_ratio(1073741824, 268435456) == .Some("1.0 GiB -> 256.0 MiB (4.0x)")
+    assert parse_failed_units("") == "0 failed"
+    assert parse_failed_units("foo.service loaded failed failed Foo\nbar.service loaded failed failed Bar\n") == "2 failed (foo.service, bar.service)"
+    assert parse_mpris_art_url("file:///tmp/my%20cover.jpg\n") == .Some("/tmp/my cover.jpg")
+    assert parse_mpris_art_url("https://example.com/art.png\n") == .Some("https://example.com/art.png")
+    assert parse_mpris_art_url("ftp://bad") == .None
+    assert module_icon_styled("zram", "ascii") == "~"
+    assert module_icon_styled("updates", "emoji") == "📥"
+}

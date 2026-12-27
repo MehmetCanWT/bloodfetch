@@ -28,15 +28,17 @@ priv fn default_module_order() -> Vec<str> {
     ]
 }
 
-/// Complete list of all offline supported module identifiers (`publicip` and `weather` are opt-in).
+/// Complete list of all offline supported module identifiers (`publicip`, `weather`, and `updates` are opt-in).
 priv fn all_module_names() -> Vec<str> {
     [
         "os", "os_age", "host", "board", "kernel", "uptime", "packages",
         "shell", "desktop", "font", "terminal", "cpu", "cpu_detail", "cpu_usage", "temp",
-        "gpu", "dgpu", "igpu", "gpu_driver", "vulkan", "opencl", "memory", "swap",
-        "disk", "physicaldisk", "diskio", "battery", "power_profile", "brightness",
-        "display", "wallpaper", "sound", "media", "bluetooth", "wifi", "net_io",
-        "local_ip", "locale", "processes", "init", "container", "custom", "break", "divider",
+        "gpu", "dgpu", "igpu", "gpu_driver", "vram", "gpu_usage", "vulkan", "opencl",
+        "memory", "swap", "zram", "disk", "physicaldisk", "diskio",
+        "battery", "power_profile", "brightness", "display", "wallpaper",
+        "sound", "media", "bluetooth", "wifi", "net_io", "local_ip",
+        "locale", "processes", "init", "failed_units", "container", "containers",
+        "custom", "break", "divider",
     ]
 }
 
@@ -58,9 +60,9 @@ priv fn module_icon(key: str) -> str {
         "cpu_detail" => "󰘚"
         "cpu_usage" => "󰓅"
         "temp" => "󰔏"
-        "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "󰢮"
+        "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vram" | "gpu_usage" | "vulkan" | "opencl" => "󰢮"
         "memory" => "󰘚"
-        "swap" => "󰓡"
+        "swap" | "zram" => "󰓡"
         "disk" | "physicaldisk" | "diskio" => "󰋊"
         "battery" => "󰂁"
         "power_profile" => "󰓅"
@@ -76,8 +78,9 @@ priv fn module_icon(key: str) -> str {
         "weather" => "󰖐"
         "locale" => "󰗊"
         "processes" => "󰒋"
-        "init" => ""
-        "container" => "󰡨"
+        "init" | "failed_units" => ""
+        "container" | "containers" => "󰡨"
+        "updates" => "󰚰"
         "custom" => "󰅐"
         _ => ""
     }
@@ -102,8 +105,8 @@ priv fn module_icon_styled(key: str, style: str) -> str {
             "terminal" => "$"
             "cpu" | "cpu_detail" | "cpu_usage" => "&"
             "temp" | "battery" | "power_profile" => "!"
-            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "^"
-            "memory" | "swap" => "~"
+            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vram" | "gpu_usage" | "vulkan" | "opencl" => "^"
+            "memory" | "swap" | "zram" => "~"
             "disk" | "physicaldisk" | "diskio" => "/"
             "brightness" => "o"
             "wallpaper" => "W"
@@ -111,7 +114,8 @@ priv fn module_icon_styled(key: str, style: str) -> str {
             "bluetooth" | "wifi" | "net_io" | "local_ip" | "publicip" => ":"
             "weather" => "C"
             "locale" => "L"
-            "processes" | "init" | "container" => "|"
+            "processes" | "init" | "failed_units" | "container" | "containers" => "|"
+            "updates" => "U"
             "custom" | "command" => "-"
             _ => ""
         }
@@ -131,8 +135,8 @@ priv fn module_icon_styled(key: str, style: str) -> str {
             "terminal" => "⌨"
             "cpu" | "cpu_detail" | "cpu_usage" => "⚡"
             "temp" => "🌡"
-            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "🎮"
-            "memory" | "swap" => "🧠"
+            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vram" | "gpu_usage" | "vulkan" | "opencl" => "🎮"
+            "memory" | "swap" | "zram" => "🧠"
             "disk" | "physicaldisk" | "diskio" => "💾"
             "battery" => "🔋"
             "power_profile" => "🚀"
@@ -144,8 +148,9 @@ priv fn module_icon_styled(key: str, style: str) -> str {
             "wifi" | "net_io" | "local_ip" | "publicip" => "🌐"
             "weather" => "☁"
             "locale" => "🗺"
-            "processes" | "init" => "🔧"
-            "container" => "🐳"
+            "processes" | "init" | "failed_units" => "🔧"
+            "container" | "containers" => "🐳"
+            "updates" => "📥"
             "custom" | "command" => "✨"
             _ => ""
         }

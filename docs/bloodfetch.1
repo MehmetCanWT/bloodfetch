@@ -1,0 +1,89 @@
+.TH BLOODFETCH 1 "December 2026" "BloodFetch 1.2.0" "User Commands"
+.SH NAME
+bloodfetch \- fast, lightweight Linux system fetch written in Blood
+.SH SYNOPSIS
+.B bloodfetch
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B bloodfetch
+displays system telemetry alongside ASCII banners, images, animated GIF/WebP,
+video streams, or a real-time 3D rotating droplet logo. It ships 49 offline
+modules, opt-in \fIpublicip\fR, \fIweather\fR, and \fIupdates\fR modules,
+15 built-in themes plus \fIwal\fR/\fImatugen\fR/\fIwallust\fR support, and
+splash-only \fBSIGWINCH\fR redraw integration for Fish, Zsh, and Bash.
+.SH OPTIONS
+.TP
+.BR \-i ", " \-\-image " " \fIPATH\fR
+Render a PNG, JPEG, WebP, GIF, or video file as the logo.
+.TP
+.BR \-\-music\-cover " / " \-\-no\-music\-cover
+Use the currently playing MPRIS track's album art as the logo.
+.TP
+.BR \-\-protocol " " \fIPROTO\fR
+Graphics protocol: auto, kitty, kitty-direct, sixel, iterm, octant, sextant, braille, halfblock, ascii.
+.TP
+.BR \-\-logo\-position " " \fIPOS\fR
+Placement: left, right, top, bottom, behind, none.
+.TP
+.BR \-\-layout " " \fIMODE\fR
+Card layout: default or bento (two-column boxed grid).
+.TP
+.BR \-\-theme " " \fINAME\fR
+Color theme (blood, distro, catppuccin*, dracula, tokyo, gruvbox, nord, rose-pine, cyberpunk, monokai, onedark, solarized, wal, pywal, wallust, matugen).
+.TP
+.BR \-\-border\-gradient " " \fISTOPS\fR
+Multi-stop border gradient (e.g. #ff4e5c,#facc15,#4ade80).
+.TP
+.BR \-\-icon\-style " " \fISTYLE\fR
+auto, nerd, ascii, emoji, none.
+.TP
+.BR \-\-header\-style " " \fISTYLE\fR
+underline, pill, gradient, plain.
+.TP
+.BR \-\-palette\-style " " \fISTYLE\fR
+block, pill, circle, diamond, square.
+.TP
+.BR \-\-bar\-style " " \fISTYLE\fR
+blocks, smooth, gradient, line, dots, ascii.
+.TP
+.BR \-\-center " / " \-\-vcenter
+Center output horizontally or vertically in the terminal.
+.TP
+.BR \-\-3d " [\-\-3d\-speed " \fIF\fR "] [\-\-3d\-shading " \fIMODE\fR "]"
+Render the real-time 3D rotating Blood droplet (ascii, blocks, braille, octant, wireframe).
+.TP
+.BR \-\-export\-svg " " \fIPATH\fR
+Export the rendered card to a standalone SVG image.
+.TP
+.BR \-\-import\-fastfetch " [" \fIPATH\fR "]"
+Convert a Fastfetch JSONC config into BloodFetch format. Use \fB\-\-dump\-config\fR to preview or \fB\-\-force\fR to overwrite.
+.TP
+.BR \-\-redraw
+Clear the screen and redraw using the calling TTY's pinned image.
+.TP
+.BR \-\-repo " [" \fIPATH\fR "]"
+Display a Git repository summary.
+.TP
+.BR \-\-live " / " \-\-setup
+Launch the live telemetry dashboard or interactive TUI configurator.
+.TP
+.BR \-\-completions " / " \-\-install\-completions " " \fISHELL\fR
+Print or install completions for bash, zsh, fish, nushell, or elvish.
+.TP
+.BR \-\-init " / " \-\-install\-hook " / " \-\-uninstall\-hook " " \fISHELL\fR
+Manage splash-only resize-safe startup integration for bash, zsh, or fish.
+.TP
+.BR \-\-check\-update " / " \-\-update
+Check for or install the latest SHA-256 verified GitHub release.
+.TP
+.BR \-\-all ", " \-\-json ", " \-\-waybar ", " \-\-benchmark ", " \-\-doctor ", " \-\-clean\-cache
+Telemetry, structured output, profiling, diagnostics, and cache maintenance.
+.SH FILES
+.TP
+.I ~/.config/bloodfetch/config
+Primary user configuration file.
+.TP
+.I ~/.cache/bloodfetch/
+Fast cache, media cache, per-TTY pinned image IDs, and album cover cache.
+.SH LICENSE
+MIT License.

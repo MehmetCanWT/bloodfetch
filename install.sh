@@ -21,7 +21,7 @@ Usage:
 
 Options:
   --prefix DIR       Install binary to DIR/bin (default: ~/.local)
-  --shell NAME       Target shell: bash, zsh, or fish (auto-detected)
+  --shell NAME       Target shell: bash, zsh, fish, nushell, or elvish (auto-detected)
   --from-source      Build from local checkout or git clone instead of downloading release
   --no-hook          Do not install shell startup hook
   --no-completions   Do not install shell completions
@@ -42,7 +42,7 @@ while [ "$#" -gt 0 ]; do
             [ "$#" -ge 2 ] || die "--prefix requires a directory"
             PREFIX="$2"; BINDIR="$PREFIX/bin"; shift 2 ;;
         --shell)
-            [ "$#" -ge 2 ] || die "--shell requires bash, zsh, or fish"
+            [ "$#" -ge 2 ] || die "--shell requires bash, zsh, fish, nushell, or elvish"
             SHELL_NAME="$2"; shift 2 ;;
         --from-source) FROM_SOURCE=1; shift ;;
         --no-hook) DO_HOOK=0; shift ;;
@@ -63,7 +63,7 @@ detect_shell() {
     local base
     base="$(basename "${SHELL:-}")"
     case "$base" in
-        fish|zsh|bash) printf '%s' "$base" ;;
+        fish|zsh|bash|nu|nushell|elvish) printf '%s' "$base" ;;
         *) printf 'bash' ;;
     esac
 }
@@ -78,7 +78,10 @@ if [ "$DO_UNINSTALL" -eq 1 ]; then
     rm -f "$BIN"
     rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/bloodfetch.fish" \
           "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/bloodfetch" \
-          "${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions/_bloodfetch"
+          "${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions/_bloodfetch" \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/nushell/completions/bloodfetch.nu" \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/elvish/lib/bloodfetch.elv" \
+          "$PREFIX/share/man/man1/bloodfetch.1"
     if [ "$DO_PURGE" -eq 1 ]; then
         rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/bloodfetch"
         log "removed binary, hooks, completions, and cache"
@@ -207,7 +210,14 @@ if [ "$DO_COMPLETIONS" -eq 1 ]; then
 fi
 
 if [ "$DO_HOOK" -eq 1 ]; then
-    "$BIN" --install-hook "$TARGET_SHELL" || warn "could not install hook for $TARGET_SHELL"
+    case "$TARGET_SHELL" in
+        bash|zsh|fish) "$BIN" --install-hook "$TARGET_SHELL" || warn "could not install hook for $TARGET_SHELL" ;;
+        *) log "skipping startup hook for $TARGET_SHELL (completions installed)" ;;
+    esac
+fi
+
+if [ -f "./docs/bloodfetch.1" ]; then
+    install -Dm644 "./docs/bloodfetch.1" "$PREFIX/share/man/man1/bloodfetch.1" 2>/dev/null || true
 fi
 
 case ":$PATH:" in

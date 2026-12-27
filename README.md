@@ -2,10 +2,10 @@
 
 Fast, lightweight, zero-bloat Linux system fetch written in [Blood](https://github.com/anomalyco/blood) with native C media/sysinfo shims.
 
-- **~1.6 MB** release binary
-- **~1.4–1.7 ms** warm default latency (`fast.cache` `v=3`)
-- **44 offline telemetry modules** (+ opt-in `publicip` and `weather`)
-- **Rich terminal graphics:** Kitty placeholders/direct/animation/delta-rects, Sixel, iTerm2, Unicode 16.0 octants & sextants, DIN99d + Bayer/Floyd-Steinberg dithering, Braille, halfblock, ASCII art & animation, and `ffmpeg` video playback
+- **~1.7 MB** release binary
+- **~1.1–1.4 ms** warm default latency (`fast.cache` `v=3`), **~1.1 ms** cached image mode
+- **49 offline telemetry modules** (+ opt-in `publicip`, `weather`, and `updates`)
+- **Rich terminal graphics:** Kitty placeholders/direct/behind(`z=-1`)/animation/delta-rects, Sixel, iTerm2, Unicode 16.0 octants & sextants, DIN99d + Bayer/Floyd-Steinberg dithering, Braille, halfblock, ASCII art & animation, `ffmpeg` video playback, **real-time 3D rotating droplet (`--3d`)**, and **SVG export (`--export-svg`)**
 - **Automatic resize & centering:** Per-TTY image pinning, card-width-aware layout (no unnecessary `...` truncation), and splash-only `SIGWINCH` redraw handlers for **Fish**, **Zsh**, and **Bash**
 
 ## One-Line Install
@@ -33,14 +33,20 @@ bash ./install.sh --uninstall --purge
 
 ```sh
 bloodfetch                          # default fetch
-bloodfetch --all                    # all 44 offline modules
+bloodfetch --all                    # all 49 offline modules
+bloodfetch --layout bento           # two-column Bento layout
+bloodfetch --music-cover            # MPRIS album art + auto_color
+bloodfetch --3d --3d-shading blocks # real-time 3D rotating droplet
+bloodfetch --export-svg card.svg    # standalone SVG card export
+bloodfetch --import-fastfetch       # convert Fastfetch JSONC config
 bloodfetch --repo .                 # Git repository summary
 bloodfetch --live                   # live telemetry dashboard (alt-screen)
 bloodfetch --setup                  # interactive TUI configurator
-bloodfetch --theme-preview          # preview all 15 built-in themes
+bloodfetch --theme-preview          # preview all built-in + wal/matugen themes
 bloodfetch --logo-grid              # preview image or ASCII logo gallery
 bloodfetch --doctor                 # diagnostics (TTY, probe, mux, cache)
 bloodfetch --check-update           # check GitHub releases for newer version
+bloodfetch --update                 # SHA-256 verified self-update
 ```
 
 ## Visual & Layout Options
@@ -53,6 +59,14 @@ bloodfetch --check-update           # check GitHub releases for newer version
 | Palette style | `--palette-style` | `block`, `pill`, `circle`, `diamond`, `square` |
 | Progress bars | `--bar-style` | `blocks`, `smooth` (⅛ blocks), `gradient` (green→yellow→red), `line`, `dots`, `ascii` |
 | Logo gradient | `--gradient`, `--gradient-dir` | `#ff4e5c,#dc2626,#fff5f5` with `h`, `v`, `d` |
+| Layout | `--layout` | `default`, `bento` (two-column boxed grid) |
+| Border gradient | `--border-gradient` | `#ff4e5c,#facc15,#4ade80` |
+| External themes | `--theme` | `wal`, `pywal`, `wallust`, `matugen` |
+| Background image | `--logo-position behind` | Kitty `z=-1` behind text |
+| 3D logo | `--3d`, `--3d-shading` | `ascii`, `blocks`, `braille`, `octant`, `wireframe` |
+| SVG export | `--export-svg` | standalone dark-window SVG card |
+| Music cover | `--music-cover` | MPRIS `artUrl` auto-logo + `auto_color` |
+| Fastfetch import | `--import-fastfetch [PATH]` | converts JSONC safely (no overwrite without `--force`) |
 | Graphics protocol | `--protocol` | `auto`, `kitty`, `kitty-direct`, `sixel`, `iterm`, `octant`, `sextant`, `braille`, `halfblock`, `ascii` |
 | Dithering | `--dither` | `none`, `ordered`, `diffusion` |
 

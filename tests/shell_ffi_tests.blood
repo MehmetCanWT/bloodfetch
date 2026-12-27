@@ -43,6 +43,8 @@ test "shell completions, cross-shell init, hook stripping, semver, fuzzy, and di
     assert render_completions("fish") is .Ok(fc) && fc.contains("complete -c bloodfetch") && fc.contains("-l check-update")
     assert render_completions("bash") is .Ok(bc) && bc.contains("--install-completions")
     assert render_completions("zsh") is .Ok(zc) && zc.contains("--header-style")
+    assert render_completions("nushell") is .Ok(nc) && nc.contains("export extern \"bloodfetch\"") && nc.contains("--3d-shading")
+    assert render_completions("elvish") is .Ok(ec) && ec.contains("edit:completion:arg-completer[bloodfetch]") && ec.contains("--export-svg")
 
     assert render_shell_init("fish") is .Ok(fi)
         && fi.contains("__bf_on_winch")

@@ -290,3 +290,240 @@ priv fn detect_weather() -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfo
     net_cache_set("weather", w)
     .Some(w)
 }
+
+priv fn format_bytes_short(b: u64) -> str {
+    if b >= 1_073_741_824 {
+        let tenths = (b * 10) / 1_073_741_824
+        "${tenths / 10}.${tenths % 10} GiB"
+    } else if b >= 1_048_576 {
+        let tenths = (b * 10) / 1_048_576
+        "${tenths / 10}.${tenths % 10} MiB"
+    } else {
+        "${b / 1024} KiB"
+    }
+}
+
+priv fn parse_nvidia_vram_csv(raw: str) -> Option<str> {
+    let line = first_nonempty_line(raw)?
+    let .Some((used_s, total_s)) = split_once_pair(line, ",") else { return .None }
+    let used_mib = parse_u64_prefix(used_s.trim())?
+    let total_mib = parse_u64_prefix(total_s.trim())?
+    if total_mib == 0 { return .None }
+    let pct = std.num.min((used_mib * 100 + total_mib / 2) / total_mib, 100)
+    .Some("${format_bytes_short(used_mib * 1_048_576)} / ${format_bytes_short(total_mib * 1_048_576)} (${pct}%)")
+}
+
+priv fn detect_vram_from(prefetched: Map<str, Option<str>>) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    if (try std.sys.Fs.list("/sys/class/drm")).ok() is .Some(entries) {
+        for e in entries {
+            if !e.name.starts_with("card") || e.name.contains("-") { continue }
+            let base = "/sys/class/drm/${e.name}/device"
+            if read_trimmed_opt("${base}/mem_info_vram_total") is .Some(ts) {
+                let total = parse_u64_prefix(ts) ?? 0
+                if total > 0 {
+                    let used = parse_u64_prefix(read_trimmed_opt("${base}/mem_info_vram_used") ?? "0") ?? 0
+                    let pct = std.num.min((used * 100 + total / 2) / total, 100)
+                    return .Some("${format_bytes_short(used)} / ${format_bytes_short(total)} (${pct}%)")
+                }
+            }
+        }
+    }
+    let out = get_prefetched_or_run(
+        prefetched, "nvsmi_vram",
+        ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+        500,
+    )?
+    parse_nvidia_vram_csv(out)
+}
+
+priv fn detect_gpu_usage_from(prefetched: Map<str, Option<str>>) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    if (try std.sys.Fs.list("/sys/class/drm")).ok() is .Some(entries) {
+        for e in entries {
+            if !e.name.starts_with("card") || e.name.contains("-") { continue }
+            let p = "/sys/class/drm/${e.name}/device/gpu_busy_percent"
+            if read_trimmed_opt(p) is .Some(s) {
+                if parse_u64_prefix(s) is .Some(n) {
+                    return .Some("${std.num.min(n, 100)}%")
+                }
+            }
+        }
+    }
+    let out = get_prefetched_or_run(
+        prefetched, "nvsmi_util",
+        ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+        500,
+    )?
+    let line = first_nonempty_line(out)?
+    let n = parse_u64_prefix(line.trim())?
+    .Some("${std.num.min(n, 100)}%")
+}
+
+priv fn parse_zram_mm_stat(raw: str) -> Option<(u64, u64)> {
+    let parts = std.text.split_whitespace(raw.trim())
+    if parts.len() < 2 { return .None }
+    let orig = parse_u64_prefix(parts[0])?
+    let compr = parse_u64_prefix(parts[1])?
+    if orig == 0 && compr == 0 { return .None }
+    .Some((orig, compr))
+}
+
+priv fn format_zram_ratio(orig: u64, compr: u64) -> Option<str> {
+    if orig == 0 && compr == 0 { return .None }
+    if compr == 0 { return .Some(format_bytes_short(orig)) }
+    let tenths = (orig * 10) / compr
+    .Some("${format_bytes_short(orig)} -> ${format_bytes_short(compr)} (${tenths / 10}.${tenths % 10}x)")
+}
+
+priv fn detect_zram() -> Option<str> needs { std.sys.Fs } {
+    let entries = (try std.sys.Fs.list("/sys/block")).ok()?
+    let tot_orig: u64 = 0
+    let tot_compr: u64 = 0
+    for e in entries {
+        if !e.name.starts_with("zram") { continue }
+        if read_trimmed_opt("/sys/block/${e.name}/mm_stat") is .Some(s) {
+            if parse_zram_mm_stat(s) is .Some((o, c)) {
+                tot_orig += o
+                tot_compr += c
+            }
+        }
+    }
+    format_zram_ratio(tot_orig, tot_compr)
+}
+
+priv fn parse_failed_units(raw: str) -> str {
+    let names: Vec<str> = []
+    for line in raw.lines() {
+        let t = line.trim()
+        if t.is_empty() { continue }
+        let parts = std.text.split_whitespace(t)
+        if !parts.is_empty() {
+            names.push(parts[0].clone())
+        }
+    }
+    if names.is_empty() {
+        return "0 failed"
+    }
+    let show: Vec<str> = []
+    for i in 0..std.num.min(names.len(), 3) { show.push(names[i].clone()) }
+    "${names.len()} failed (${std.text.join(show, ", ")})"
+}
+
+priv fn detect_failed_units_from(prefetched: Map<str, Option<str>>) -> Option<str> needs { SysInfoFfi } {
+    let out = get_prefetched_or_run(
+        prefetched, "failed_units",
+        ["systemctl", "--failed", "--no-legend", "--plain"],
+        500,
+    )?
+    .Some(parse_failed_units(out))
+}
+
+priv fn count_nonempty_lines(raw: str) -> u64 {
+    let n: u64 = 0
+    for line in raw.lines() {
+        if !line.trim().is_empty() { n += 1 }
+    }
+    n
+}
+
+priv fn detect_containers_from(prefetched: Map<str, Option<str>>) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    let parts: Vec<str> = []
+    if path_exists("/run/docker.sock") {
+        if get_prefetched_or_run(prefetched, "docker_ps", ["docker", "ps", "-q"], 500) is .Some(out) {
+            parts.push("${count_nonempty_lines(out)} docker")
+        }
+    }
+    if path_exists("/run/podman/podman.sock") {
+        if get_prefetched_or_run(prefetched, "podman_ps", ["podman", "ps", "-q"], 500) is .Some(out) {
+            parts.push("${count_nonempty_lines(out)} podman")
+        }
+    }
+    if parts.is_empty() { return .None }
+    .Some(std.text.join(parts, ", "))
+}
+
+/// Opt-in pending package updates lookup (3600s cached).
+priv fn detect_updates_cached() -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    if net_cache_get("updates", 3600) is .Some(c) { return .Some(c) }
+    let res: Option<str> = if path_exists("/var/lib/pacman/local") {
+        match run_cmd_timeout(["checkupdates"], 3000) {
+            .Some(out) => {
+                let n = count_nonempty_lines(out)
+                .Some(if n == 0 { "up to date" } else { "${n} pending (pacman)" })
+            }
+            .None => match run_cmd_timeout(["pacman", "-Qu"], 1500) {
+                .Some(out2) => {
+                    let n = count_nonempty_lines(out2)
+                    .Some(if n == 0 { "up to date" } else { "${n} pending (pacman)" })
+                }
+                .None => .None
+            }
+        }
+    } else if path_exists("/var/lib/dpkg/status") {
+        match run_cmd_timeout(["apt", "list", "--upgradable"], 2500) {
+            .Some(out) => {
+                let n = count_nonempty_lines(out)
+                let adj = if n > 0 { n - 1 } else { 0 }
+                .Some(if adj == 0 { "up to date" } else { "${adj} pending (apt)" })
+            }
+            .None => .None
+        }
+    } else {
+        .None
+    }
+    let val = res?
+    net_cache_set("updates", val)
+    .Some(val)
+}
+
+priv fn hex_val_byte(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { .Some(b - '0') }
+    else if b >= 'a' && b <= 'f' { .Some(b - 'a' + 10) }
+    else if b >= 'A' && b <= 'F' { .Some(b - 'A' + 10) }
+    else { .None }
+}
+
+priv fn url_decode_str(s: str) -> str {
+    let bytes: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len())
+    loop (i: u64 = 0) {
+        if i >= bytes.len() { break () }
+        if bytes[i] == '%' && i + 2 < bytes.len() {
+            if hex_val_byte(bytes[i + 1]) is .Some(hi) {
+                if hex_val_byte(bytes[i + 2]) is .Some(lo) {
+                    out.push_byte((hi << 4) | lo)
+                    continue(i + 3)
+                }
+            }
+        }
+        out.push_byte(bytes[i])
+        continue(i + 1)
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn parse_mpris_art_url(raw: str) -> Option<str> {
+    let u = first_nonempty_line(raw)?
+    if u.starts_with("file://") {
+        let rest: view str = u[7..]
+        .Some(url_decode_str(rest.to_owned()))
+    } else if u.starts_with("http://") || u.starts_with("https://") {
+        .Some(u)
+    } else {
+        .None
+    }
+}
+
+priv fn resolve_music_cover() -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let raw = run_cmd_timeout(["playerctl", "metadata", "mpris:artUrl"], 450)?
+    let art = parse_mpris_art_url(raw)?
+    if !art.starts_with("http://") && !art.starts_with("https://") {
+        return if path_exists(art) { .Some(art) } else { .None }
+    }
+    let cd = cache_dir_path()?
+    let cdir = std.path.join(cd, "covers")
+    ensure_dir_chain(cdir)
+    let dest = std.path.join(cdir, "${fnv1a_hex(art)}.img")
+    if path_exists(dest) { return .Some(dest) }
+    let _dl = run_cmd_timeout(["curl", "-fsSL", "--max-time", "3", "-o", dest.clone(), art], 3500)?
+    if path_exists(dest) { .Some(dest) } else { .None }
+}

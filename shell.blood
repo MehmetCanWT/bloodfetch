@@ -41,7 +41,7 @@ complete -c bloodfetch -l no-vcenter -d 'Disable vertical centering'
 complete -c bloodfetch -l icon-style -d 'Icon style' -xa 'auto nerd ascii emoji none'
 complete -c bloodfetch -l header-style -d 'Header style' -xa 'underline pill gradient plain'
 complete -c bloodfetch -l palette-style -d 'Palette swatch style' -xa 'block pill circle diamond square'
-complete -c bloodfetch -l all -d 'Enable all 44 modules'
+complete -c bloodfetch -l all -d 'Enable all 49 modules'
 complete -c bloodfetch -l modules -d 'Comma-separated module list' -r
 complete -c bloodfetch -l live -d 'Live telemetry dashboard'
 complete -c bloodfetch -l setup -d 'Interactive TUI configurator'
@@ -53,6 +53,16 @@ complete -c bloodfetch -l install-hook -d 'Install startup hook into shell rc' -
 complete -c bloodfetch -l uninstall-hook -d 'Remove startup hook from shell rc' -xa 'bash zsh fish'
 complete -c bloodfetch -l install-completions -d 'Install shell completions' -xa 'bash zsh fish'
 complete -c bloodfetch -l check-update -d 'Check GitHub releases for updates'
+complete -c bloodfetch -l update -d 'Download and install latest verified release'
+complete -c bloodfetch -l music-cover -d 'Use MPRIS album art as logo'
+complete -c bloodfetch -l no-music-cover -d 'Disable MPRIS album art'
+complete -c bloodfetch -l layout -d 'Card layout' -xa 'default bento'
+complete -c bloodfetch -l border-gradient -d 'Multi-stop border gradient' -r
+complete -c bloodfetch -l 3d -d '3D rotating Blood droplet logo'
+complete -c bloodfetch -l 3d-speed -d '3D rotation speed' -r
+complete -c bloodfetch -l 3d-shading -d '3D shading mode' -xa 'ascii blocks braille octant wireframe'
+complete -c bloodfetch -l export-svg -d 'Export rendered card to SVG file' -r
+complete -c bloodfetch -l import-fastfetch -d 'Import Fastfetch JSONC config' -r
 complete -c bloodfetch -l force -d 'Overwrite existing config with --generate-config'
 complete -c bloodfetch -l theme-preview -d 'Preview all built-in themes'
 complete -c bloodfetch -l logo-grid -d 'Show image or ASCII logo grid'
@@ -70,7 +80,7 @@ complete -c bloodfetch -s h -l help -d 'Show help'
 """)
         "bash" => .Ok(r#"_bloodfetch_completions() {
     local cur="${COMP_WORDS[COMP_CWORD]}"
-    local opts="-c --config -l --logo -i --image --image-dir --protocol --symbols --dither --font-ratio --kitty-transport --logo-cache --sound --theme --preset --gradient --gradient-dir --threshold-colors --no-threshold-colors --logo-position --border --no-border --border-style --bars --no-bars --bar-style --center --no-center --vcenter --no-vcenter --icon-style --header-style --palette-style --all --modules --live --setup --watch --repo --completions --install-completions --init --install-hook --uninstall-hook --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --force --dump-config --print-default-config --generate-config -V --version -h --help"
+    local opts="-c --config -l --logo -i --image --image-dir --protocol --symbols --dither --font-ratio --kitty-transport --logo-cache --sound --theme --preset --gradient --gradient-dir --threshold-colors --no-threshold-colors --logo-position --border --no-border --border-style --border-gradient --layout --bars --no-bars --bar-style --center --no-center --vcenter --no-vcenter --icon-style --header-style --palette-style --music-cover --no-music-cover --3d --3d-speed --3d-shading --export-svg --import-fastfetch --all --modules --live --setup --watch --repo --completions --install-completions --init --install-hook --uninstall-hook --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --dump-config --print-default-config --generate-config -V --version -h --help"
     COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
 }
 complete -F _bloodfetch_completions bloodfetch
@@ -99,13 +109,22 @@ _bloodfetch() {
         '--vcenter[Center vertically]' \\
         '--no-vcenter[Disable vertical centering]' \\
         '--check-update[Check GitHub releases for updates]' \\
+        '--update[Download and install latest verified release]' \\
+        '--layout[Card layout]:layout:(default bento)' \\
+        '--border-gradient[Border gradient stops]:stops:' \\
+        '--music-cover[Use MPRIS album art as logo]' \\
+        '--no-music-cover[Disable MPRIS album art]' \\
+        '--3d[3D rotating Blood droplet logo]' \\
+        '--3d-shading[3D shading mode]:mode:(ascii blocks braille octant wireframe)' \\
+        '--export-svg[Export rendered fetch as SVG]:file:_files' \\
+        '--import-fastfetch[Import Fastfetch JSONC config]:file:_files' \\
         '--force[Overwrite existing config with --generate-config]' \\
         '--setup[Interactive TUI configurator]' \\
         '--watch[Hot-reload config in --setup]' \\
         '--live[Live telemetry dashboard]' \\
         '--theme-preview[Preview all built-in themes]' \\
         '--logo-grid[Show image or ASCII logo grid]' \\
-        '--all[Enable all 44 modules]' \\
+        '--all[Enable all 49 modules]' \\
         '--json[Output structured JSON]' \\
         '--waybar[Output Waybar JSON]' \\
         '--doctor[Run diagnostics]' \\
@@ -116,7 +135,61 @@ _bloodfetch() {
 }
 _bloodfetch "$@"
 """)
-        _ => .Err("unsupported shell '${shell}' (expected bash, zsh, or fish)")
+        "nushell" | "nu" => .Ok(r#"export extern "bloodfetch" [
+    --config(-c): path
+    --logo(-l): string
+    --image(-i): path
+    --image-dir: path
+    --protocol: string
+    --symbols: string
+    --dither: string
+    --theme: string
+    --preset: string
+    --gradient: string
+    --border-gradient: string
+    --layout: string
+    --logo-position: string
+    --icon-style: string
+    --header-style: string
+    --palette-style: string
+    --bar-style: string
+    --music-cover
+    --no-music-cover
+    --3d
+    --3d-shading: string
+    --export-svg: path
+    --import-fastfetch: path
+    --center
+    --no-center
+    --vcenter
+    --no-vcenter
+    --all
+    --live
+    --setup
+    --repo: path
+    --completions: string
+    --install-completions: string
+    --init: string
+    --theme-preview
+    --logo-grid
+    --json
+    --waybar
+    --benchmark
+    --doctor
+    --clean-cache
+    --redraw
+    --check-update
+    --update
+    --force
+    --version(-V)
+    --help(-h)
+]
+"#)
+        "elvish" => .Ok(r#"set edit:completion:arg-completer[bloodfetch] = {|@words|
+    put --config --logo --image --image-dir --protocol --symbols --dither --theme --preset --gradient --border-gradient --layout --logo-position --icon-style --header-style --palette-style --bar-style --music-cover --no-music-cover --3d --3d-shading --export-svg --import-fastfetch --center --no-center --vcenter --no-vcenter --all --live --setup --repo --completions --install-completions --init --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --update --force --version --help
+}
+"#)
+        _ => .Err("unsupported shell '${shell}' (expected bash, zsh, fish, nushell, or elvish)")
     }
 }
 
@@ -243,6 +316,8 @@ priv fn completions_install_path(shell: str) -> Option<str> needs { std.sys.Env 
         "fish" => .Some(std.path.join(home, ".config/fish/completions/bloodfetch.fish"))
         "bash" => .Some(std.path.join(home, ".local/share/bash-completion/completions/bloodfetch"))
         "zsh" => .Some(std.path.join(home, ".local/share/zsh/site-functions/_bloodfetch"))
+        "nushell" | "nu" => .Some(std.path.join(home, ".config/nushell/completions/bloodfetch.nu"))
+        "elvish" => .Some(std.path.join(home, ".config/elvish/lib/bloodfetch.elv"))
         _ => .None
     }
 }
@@ -363,6 +438,45 @@ priv fn run_check_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi 
         return write_out_exit("update available: v${VERSION} -> ${latest}\ninstall: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash\n")
     }
     write_out_exit("bloodfetch v${VERSION} is up to date (latest: ${latest})\n")
+}
+
+priv fn run_self_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi } {
+    let repo = match env_opt("BLOODFETCH_REPO") {
+        .Some(r) if !r.trim().is_empty() => r.trim()
+        _ => "MehmetCanWT/bloodfetch"
+    }
+    let home = env_opt("HOME") ?? ""
+    let dest = match env_opt("BLOODFETCH_BIN") {
+        .Some(p) if !p.trim().is_empty() => p.trim()
+        _ => "${home}/.local/bin/bloodfetch"
+    }
+    let url = "https://api.github.com/repos/${repo}/releases/latest"
+    let .Some(body) = run_cmd_timeout(
+        ["curl", "-fsSL", "--max-time", "5", "-H", "User-Agent: bloodfetch", url],
+        5500,
+    ) else {
+        std.sys.Stdio.eprintln("bloodfetch: could not reach GitHub Releases for ${repo}")
+        return 1
+    }
+    let .Some(latest) = extract_json_tag_name(body) else {
+        std.sys.Stdio.eprintln("bloodfetch: no release tag found for ${repo}")
+        return 1
+    }
+    if compare_semver(VERSION, latest) >= 0 {
+        return write_out_exit("bloodfetch v${VERSION} is already up to date (latest: ${latest})\n")
+    }
+    let ver = if latest.starts_with("v") || latest.starts_with("V") {
+        let s: view str = latest[1..]
+        s.to_owned()
+    } else {
+        latest.clone()
+    }
+    let script = r#"set -eu; ver="$1"; repo="$2"; latest="$3"; dest="$4"; arch=$(uname -m); td=$(mktemp -d); trap 'rm -rf "$td"' EXIT; ar="bloodfetch-${ver}-linux-${arch}.tar.gz"; base="https://github.com/${repo}/releases/download/${latest}"; curl -fsSL "$base/$ar" -o "$td/$ar"; curl -fsSL "$base/SHA256SUMS.txt" -o "$td/SHA256SUMS.txt"; (cd "$td" && grep "  $ar\$" SHA256SUMS.txt > a.sha256 && sha256sum -c a.sha256 >/dev/null); tar -xzf "$td/$ar" -C "$td"; install -m 755 "$td/bloodfetch" "${dest}.tmp"; mv -f "${dest}.tmp" "$dest""#
+    let .Some(_) = run_cmd_timeout(["sh", "-c", script, "_", ver, repo.clone(), latest.clone(), dest.clone()], 30000) else {
+        std.sys.Stdio.eprintln("bloodfetch: self-update failed (try: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash)")
+        return 1
+    }
+    write_out_exit("updated bloodfetch: v${VERSION} -> ${latest} (${dest})\n")
 }
 
 priv fn run_theme_preview(cfg: Config, term_cols: u64, use_color: bool) -> u8 needs { std.sys.Stdio } {

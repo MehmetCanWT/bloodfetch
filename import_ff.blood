@@ -1,0 +1,300 @@
+namespace bloodfetch
+
+// ============================================================================
+// Fastfetch JSONC config importer (--import-fastfetch [PATH]).
+// Converts logo, separator, color, and module list/objects into BloodFetch
+// config syntax without modifying existing configs unless --force is set.
+// ============================================================================
+
+/// Strips `//` and `/* ... */` comments outside quoted JSON strings.
+priv fn strip_jsonc_comments(raw: str) -> str {
+    let bytes: [u8] = raw
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len())
+    let in_str = false
+    let esc = false
+    loop (i: u64 = 0) {
+        if i >= bytes.len() { break () }
+        let b = bytes[i]
+        if in_str {
+            out.push_byte(b)
+            if esc {
+                esc = false
+            } else if b == '\\' {
+                esc = true
+            } else if b == '"' {
+                in_str = false
+            }
+            continue(i + 1)
+        }
+        if b == '"' {
+            in_str = true
+            out.push_byte(b)
+            continue(i + 1)
+        }
+        if b == '/' && i + 1 < bytes.len() && bytes[i + 1] == '/' {
+            let j = loop (k: u64 = i + 2) {
+                if k >= bytes.len() || bytes[k] == '\n' { break k }
+                continue(k + 1)
+            }
+            continue(j)
+        }
+        if b == '/' && i + 1 < bytes.len() && bytes[i + 1] == '*' {
+            let j = loop (k: u64 = i + 2) {
+                if k + 1 >= bytes.len() { break bytes.len() }
+                if bytes[k] == '*' && bytes[k + 1] == '/' { break k + 2 }
+                continue(k + 1)
+            }
+            continue(j)
+        }
+        out.push_byte(b)
+        continue(i + 1)
+    }
+    out.to_str() ?? ""
+}
+
+priv fn ff_map_module_name(raw: str) -> Option<str> {
+    match std.text.ascii_lower_str(raw.trim()) {
+        "title" | "colors" | "separator" => .None
+        "os" => .Some("os")
+        "host" => .Some("host")
+        "board" => .Some("board")
+        "kernel" => .Some("kernel")
+        "uptime" => .Some("uptime")
+        "packages" => .Some("packages")
+        "shell" => .Some("shell")
+        "display" | "monitor" => .Some("display")
+        "de" | "wm" | "desktop" => .Some("desktop")
+        "wmtheme" | "theme" => .None
+        "font" => .Some("font")
+        "terminal" => .Some("terminal")
+        "cpu" => .Some("cpu")
+        "cpuusage" => .Some("cpu_usage")
+        "cpucache" => .Some("cpu_detail")
+        "gpu" => .Some("gpu")
+        "memory" => .Some("memory")
+        "swap" => .Some("swap")
+        "disk" => .Some("disk")
+        "physicaldisk" => .Some("physicaldisk")
+        "diskio" => .Some("diskio")
+        "battery" => .Some("battery")
+        "poweradapter" => .Some("power_profile")
+        "brightness" => .Some("brightness")
+        "sound" => .Some("sound")
+        "media" => .Some("media")
+        "bluetooth" => .Some("bluetooth")
+        "wifi" => .Some("wifi")
+        "netio" => .Some("net_io")
+        "localip" => .Some("local_ip")
+        "publicip" => .Some("publicip")
+        "weather" => .Some("weather")
+        "locale" => .Some("locale")
+        "processes" => .Some("processes")
+        "initsystem" => .Some("init")
+        "vulkan" => .Some("vulkan")
+        "opencl" => .Some("opencl")
+        "wallpaper" => .Some("wallpaper")
+        "break" => .Some("break")
+        "custom" => .Some("custom")
+        "command" => .Some("command")
+        _ => .None
+    }
+}
+
+priv fn json_extract_str_field(chunk: str, key: str) -> Option<str> {
+    let needle = "\"${key}\""
+    let .Some((_, after)) = split_once_pair(chunk, needle) else { return .None }
+    let .Some((_, rhs)) = split_once_pair(after, ":") else { return .None }
+    let t = rhs.trim()
+    if !t.starts_with("\"") { return .None }
+    let inner: view str = t[1..]
+    let .Some((val, _)) = split_once_pair(inner.to_owned(), "\"") else { return .None }
+    .Some(val)
+}
+
+priv fn extract_modules_array(clean: str) -> Option<str> {
+    let .Some((_, after)) = split_once_pair(clean, "\"modules\"") else { return .None }
+    let .Some((_, rest)) = split_once_pair(after, "[") else { return .None }
+    let bytes: [u8] = rest
+    let depth: i32 = 1
+    let in_str = false
+    let esc = false
+    let end = loop (i: u64 = 0) {
+        if i >= bytes.len() { break i }
+        let b = bytes[i]
+        if in_str {
+            if esc { esc = false }
+            else if b == '\\' { esc = true }
+            else if b == '"' { in_str = false }
+            continue(i + 1)
+        }
+        if b == '"' { in_str = true; continue(i + 1) }
+        if b == '[' { depth += 1; continue(i + 1) }
+        if b == ']' {
+            depth -= 1
+            if depth == 0 { break i }
+            continue(i + 1)
+        }
+        continue(i + 1)
+    }
+    let slice: view str = rest[0..end]
+    .Some(slice.to_owned())
+}
+
+/// Converts a Fastfetch JSONC configuration string into BloodFetch config text.
+priv fn convert_fastfetch_jsonc(raw: str) -> Result<str, str> {
+    let clean = strip_jsonc_comments(raw)
+    if !clean.contains("{") {
+        return .Err("input does not look like a Fastfetch JSON/JSONC object")
+    }
+    let sep = match split_once_pair(clean, "\"display\"") {
+        .Some((_, disp)) => json_extract_str_field(disp, "separator") ?? ":"
+        .None => ":"
+    }
+    let logo_src = match split_once_pair(clean, "\"logo\"") {
+        .Some((_, lsec)) => json_extract_str_field(lsec, "source") ?? "auto"
+        .None => "auto"
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(1024)
+    out.push_str("# Imported from Fastfetch by BloodFetch ${VERSION}\n\n")
+    out.push_str("[general]\ntheme            = blood\ncache            = true\npadding          = 1\n")
+    out.push_str("separator        = ${sep}\nicons            = true\n\n")
+    if logo_src.contains("/") || is_image_filename(logo_src) {
+        out.push_str("[logo]\nlogo             = auto\nposition         = left\n\n")
+        out.push_str("[image]\nimage            = ${logo_src}\nauto_color       = true\nprotocol         = auto\n")
+    } else {
+        out.push_str("[logo]\nlogo             = ${logo_src}\nposition         = left\n")
+    }
+    let specs_written: u64 = 0
+    if extract_modules_array(clean) is .Some(arr) {
+        let bytes: [u8] = arr
+        let in_str = false
+        let esc = false
+        let prev_name = ""
+        loop (i: u64 = 0) {
+            if i >= bytes.len() { break () }
+            let b = bytes[i]
+            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == ',' {
+                continue(i + 1)
+            }
+            if b == '"' {
+                let start = i + 1
+                let end = loop (j: u64 = start) {
+                    if j >= bytes.len() { break j }
+                    if esc { esc = false; continue(j + 1) }
+                    if bytes[j] == '\\' { esc = true; continue(j + 1) }
+                    if bytes[j] == '"' { break j }
+                    continue(j + 1)
+                }
+                let sv: view str = arr[start..end]
+                if ff_map_module_name(sv.to_owned()) is .Some(m) {
+                    if m != prev_name || m == "break" {
+                        out.push_str("\n[[modules]]\nname = ${m}\n")
+                        specs_written += 1
+                        prev_name = m
+                    }
+                }
+                continue(end + 1)
+            }
+            if b == '{' {
+                let start = i + 1
+                let depth: i32 = 1
+                in_str = false
+                esc = false
+                let end = loop (j: u64 = start) {
+                    if j >= bytes.len() { break j }
+                    let c = bytes[j]
+                    if in_str {
+                        if esc { esc = false }
+                        else if c == '\\' { esc = true }
+                        else if c == '"' { in_str = false }
+                        continue(j + 1)
+                    }
+                    if c == '"' { in_str = true; continue(j + 1) }
+                    if c == '{' { depth += 1; continue(j + 1) }
+                    if c == '}' {
+                        depth -= 1
+                        if depth == 0 { break j }
+                        continue(j + 1)
+                    }
+                    continue(j + 1)
+                }
+                let ov: view str = arr[start..end]
+                let obj = ov.to_owned()
+                if json_extract_str_field(obj, "type") is .Some(tname) {
+                    if ff_map_module_name(tname) is .Some(m) {
+                        out.push_str("\n[[modules]]\nname = ${m}\n")
+                        if json_extract_str_field(obj, "key") is .Some(lbl) {
+                            if !lbl.trim().is_empty() {
+                                out.push_str("label = ${lbl.trim()}\n")
+                            }
+                        }
+                        if m == "disk" {
+                            if json_extract_str_field(obj, "folders") is .Some(fp) {
+                                if !fp.trim().is_empty() {
+                                    out.push_str("path = ${fp.trim()}\n")
+                                }
+                            }
+                        }
+                        if m == "custom" {
+                            if json_extract_str_field(obj, "format") is .Some(fv) {
+                                out.push_str("value = ${fv}\n")
+                            }
+                        }
+                        if m == "command" {
+                            if json_extract_str_field(obj, "text") is .Some(cmd) {
+                                out.push_str("command = ${cmd}\n")
+                            }
+                        }
+                        specs_written += 1
+                        prev_name = m
+                    }
+                }
+                continue(end + 1)
+            }
+            continue(i + 1)
+        }
+    }
+    if specs_written == 0 {
+        for m in default_module_order() {
+            out.push_str("\n[[modules]]\nname = ${m}\n")
+        }
+    }
+    .Ok(out.to_str() ?? "")
+}
+
+priv fn run_import_fastfetch(path_opt: str, force: bool, dump_only: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let src_path = if !path_opt.trim().is_empty() {
+        expand_tilde(path_opt.trim())
+    } else {
+        let home = env_opt("HOME") ?? ""
+        if home.is_empty() {
+            std.sys.Stdio.eprintln("bloodfetch: HOME not set")
+            return 1
+        }
+        "${home}/.config/fastfetch/config.jsonc"
+    }
+    let .Some(raw) = read_file_opt(src_path) else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot read fastfetch config '${src_path}'")
+        return 1
+    }
+    let converted = match convert_fastfetch_jsonc(raw) {
+        .Ok(s) => s
+        .Err(msg) => { std.sys.Stdio.eprintln("bloodfetch: ${msg}"); return 1 }
+    }
+    if dump_only {
+        return write_out_exit(converted)
+    }
+    let .Some(dest) = default_config_path() else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot resolve bloodfetch config path")
+        return 1
+    }
+    if !force && path_exists(dest) {
+        std.sys.Stdio.eprintln("bloodfetch: config already exists at ${dest} (pass --force to overwrite or --dump-config to preview)")
+        return 1
+    }
+    if (try std.path.parent(dest)).ok() is .Some(parent) {
+        ensure_dir_chain(parent)
+    }
+    write_text_atomic(dest, converted)
+    write_out_exit("imported fastfetch config from ${src_path} -> ${dest}\n")
+}

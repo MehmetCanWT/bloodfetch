@@ -1,0 +1,201 @@
+namespace bloodfetch
+
+// ============================================================================
+// Pure Blood real-time 3D rotating Blood droplet logo renderer (--3d).
+// Supports ascii, blocks, braille, octant, and wireframe shading modes.
+// ============================================================================
+
+priv fn clamp_f64_to_u64(v: f64, lo: u64, hi: u64) -> u64 {
+    if v <= lo.to_f64() { lo }
+    else if v >= hi.to_f64() { hi }
+    else { v.to_u64() }
+}
+
+/// Renders one frame of a 3D rotating teardrop/droplet with Z-buffer and lighting.
+priv fn render_3d_frame(
+    angle_y: f64,
+    angle_x: f64,
+    cols: u64,
+    rows: u64,
+    shading: str,
+    accent: (u8, u8, u8),
+    use_color: bool,
+) -> Vec<str> {
+    let w = std.num.clamp(cols, 12, 80)
+    let h = std.num.clamp(rows, 8, 40)
+    let cells = w * h
+    let zbuf: Vec<f64> = Vec.filled<f64>(cells, -1000.0)
+    let lbuf: Vec<f64> = Vec.filled<f64>(cells, 0.0)
+    let hit: Vec<u8> = Vec.filled<u8>(cells, 0)
+
+    let cy = std.f64.cos(angle_y)
+    let sy = std.f64.sin(angle_y)
+    let cx = std.f64.cos(angle_x)
+    let sx = std.f64.sin(angle_x)
+
+    let sh_mode = std.text.ascii_lower_str(shading.trim())
+    let u_steps: u64 = if sh_mode == "wireframe" { 16 } else { 44 }
+    let v_steps: u64 = if sh_mode == "wireframe" { 14 } else { 32 }
+    let pi = std.f64.PI
+
+    // Light direction (normalized approx upper-front-right)
+    let lx: f64 = 0.45
+    let ly: f64 = 0.55
+    let lz: f64 = 0.70
+
+    for ui in 0..u_steps {
+        let u = (ui.to_f64() + 0.5) / u_steps.to_f64()
+        let t = u * pi
+        let sin_t = std.f64.sin(t)
+        let cos_t = std.f64.cos(t)
+        // Classic parametric teardrop profile: pointed top (+y), plump rounded bottom (-y)
+        let r = 0.92 * sin_t * (0.42 + 0.58 * (1.0 - cos_t) * 0.5)
+        let y0 = cos_t * 1.15
+
+        // Approximate profile slope for normal calculation
+        let eps: f64 = 0.02
+        let t2 = std.f64.min(t + eps, pi)
+        let r2 = 0.92 * std.f64.sin(t2) * (0.42 + 0.58 * (1.0 - std.f64.cos(t2)) * 0.5)
+        let y2 = std.f64.cos(t2) * 1.15
+        let dr = r2 - r
+        let dy = y2 - y0
+
+        for vi in 0..v_steps {
+            let phi = (vi.to_f64() / v_steps.to_f64()) * 2.0 * pi
+            let cp = std.f64.cos(phi)
+            let sp = std.f64.sin(phi)
+            let x0 = r * cp
+            let z0 = r * sp
+
+            // Outward surface normal
+            let nx0 = -dy * cp
+            let ny0 = dr
+            let nz0 = -dy * sp
+            let nlen = std.f64.sqrt(nx0 * nx0 + ny0 * ny0 + nz0 * nz0)
+            let nnx = if nlen > 0.0001 { nx0 / nlen } else { 0.0 }
+            let nny = if nlen > 0.0001 { ny0 / nlen } else { 1.0 }
+            let nnz = if nlen > 0.0001 { nz0 / nlen } else { 0.0 }
+
+            // Rotate Y then X
+            let rx = x0 * cy + z0 * sy
+            let rz1 = -x0 * sy + z0 * cy
+            let ry = y0 * cx - rz1 * sx
+            let rz = y0 * sx + rz1 * cx
+
+            let rnx = nnx * cy + nnz * sy
+            let rnz1 = -nnx * sy + nnz * cy
+            let rny = nny * cx - rnz1 * sx
+            let rnz = nny * sx + rnz1 * cx
+
+            let dist: f64 = 3.2 - rz
+            if dist <= 0.4 { continue }
+            let persp: f64 = 2.6 / dist
+            let sx_f = (w.to_f64() * 0.5) + rx * persp * (w.to_f64() * 0.42)
+            let sy_f = (h.to_f64() * 0.5) - ry * persp * (h.to_f64() * 0.40)
+            if sx_f < 0.0 || sy_f < 0.0 { continue }
+            let px = sx_f.to_u64()
+            let py = sy_f.to_u64()
+            if px >= w || py >= h { continue }
+
+            let idx = py * w + px
+            let ooz = 1.0 / dist
+            if ooz > zbuf[idx] {
+                zbuf[idx] = ooz
+                let dot = rnx * lx + rny * ly + rnz * lz
+                let lum = if dot > 0.0 { dot } else { 0.0 }
+                let spec = lum * lum * lum * 0.45
+                lbuf[idx] = std.f64.clamp(0.16 + lum * 0.84 + spec, 0.0, 1.0)
+                hit[idx] = 1
+            }
+        }
+    }
+
+    let ascii_ramp: [str; 10] = [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"]
+    let block_ramp: [str; 5] = [" ", "░", "▒", "▓", "█"]
+    let braille_ramp: [str; 7] = [" ", "⠁", "⠃", "⠇", "⠏", "⠟", "⣿"]
+    let octant_ramp: [str; 6] = [" ", "⡀", "⣀", "⣤", "⣶", "█"]
+    let lines: Vec<str> = []
+    for py in 0..h {
+        let row: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 20)
+        for px in 0..w {
+            let idx = py * w + px
+            if hit[idx] == 0 {
+                row.push_byte(' ')
+                continue
+            }
+            let lum = lbuf[idx]
+            let ch = match sh_mode {
+                "ascii" => ascii_ramp[clamp_f64_to_u64(lum * 9.0 + 0.5, 1, 9)]
+                "braille" => braille_ramp[clamp_f64_to_u64(lum * 6.0 + 0.5, 1, 6)]
+                "octant" => octant_ramp[clamp_f64_to_u64(lum * 5.0 + 0.5, 1, 5)]
+                "wireframe" => if lum > 0.55 { "+" } else { "." }
+                _ => block_ramp[clamp_f64_to_u64(lum * 4.0 + 0.5, 1, 4)]
+            }
+            if use_color {
+                let scale = 0.35 + lum * 0.90
+                let cr = clamp_f64_to_u64(accent.0.to_f64() * scale, 18, 255)
+                let cg = clamp_f64_to_u64(accent.1.to_f64() * scale, 6, 255)
+                let cb = clamp_f64_to_u64(accent.2.to_f64() * scale, 6, 255)
+                row.push_str("\x1b[38;2;${cr};${cg};${cb}m${ch}")
+            } else {
+                row.push_str(ch)
+            }
+        }
+        if use_color { row.push_str(ANSI_RESET) }
+        lines.push(row.to_str() ?? "")
+    }
+    lines
+}
+
+priv fn run_3d_fetch(cfg: Config, card_lines: Vec<str>, term_cols: u64, term_rows: u64, is_tty: bool, use_color: bool) -> u8 needs { std.sys.Stdio, SysInfoFfi } {
+    let accent: (u8, u8, u8) = match parse_hex_rgb(cfg.color.trim()) {
+        .Some(c) => c
+        .None => (220, 38, 38)
+    }
+    let lw: u64 = std.num.clamp(cfg.image_width, 16, 40)
+    let lh: u64 = std.num.clamp(cfg.image_height, 10, 22)
+    let speed = if cfg.threed_speed > 0.05 && cfg.threed_speed <= 10.0 { cfg.threed_speed } else { 1.0 }
+    let fps = std.num.clamp(if cfg.fps > 0 { cfg.fps } else { 20 }, 4, 60)
+    let delay_ms = 1000 / fps
+    let max_frames: u64 = if cfg.frames > 0 { cfg.frames } else if !is_tty { 1 } else { 0 }
+
+    if max_frames == 1 && !is_tty {
+        let model = render_3d_frame(0.45, 0.22, lw, lh, cfg.threed_shading, accent, use_color)
+        let body = compose_side_by_side(model, lw, card_lines, 3)
+        let laid = apply_horizontal_layout(clamp_output_lines(body, term_cols), term_cols, cfg.padding, cfg.center)
+        return write_out_exit(apply_vertical_center(laid, term_rows, cfg.vcenter))
+    }
+
+    let raw_on = if is_tty { SysInfoFfi.raw_enter() == 0 } else { false }
+    if is_tty {
+        SysInfoFfi.term_signals_install(1, 1)
+        write_ctrl("\x1b[?1049h\x1b[?25l\x1b[?7l")
+    }
+    defer {
+        if raw_on { SysInfoFfi.raw_exit() }
+        if is_tty {
+            SysInfoFfi.term_signals_restore()
+            write_ctrl("\x1b[?7h\x1b[?25h\x1b[?1049l")
+        }
+    }
+
+    loop (fi: u64 = 0, ay: f64 = 0.0) {
+        if max_frames > 0 && fi >= max_frames { break 0 }
+        if is_tty && SysInfoFfi.term_signals_poll() != 0 { break 0 }
+        let model = render_3d_frame(ay, 0.25 + 0.12 * std.f64.sin(ay * 0.5), lw, lh, cfg.threed_shading, accent, use_color)
+        let body = compose_side_by_side(model, lw, card_lines, 3)
+        let laid = apply_horizontal_layout(clamp_output_lines(body, term_cols), term_cols, cfg.padding, cfg.center)
+        let framed = apply_vertical_center(laid, term_rows, cfg.vcenter)
+        if is_tty {
+            write_ctrl("\x1b[?2026h\x1b[H\x1b[2J${framed}\x1b[?2026l")
+            let key = SysInfoFfi.poll_key(delay_ms)
+            if key >= 0 && (!cfg.hold || key == 'q' || key == 'Q' || key == 27) {
+                break 0
+            }
+        } else {
+            let _rc = write_out_exit(framed)
+            SysInfoFfi.sleep_ms(delay_ms)
+        }
+        continue(fi + 1, ay + 0.11 * speed)
+    }
+}

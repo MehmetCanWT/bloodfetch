@@ -227,3 +227,41 @@ test "smart formats, thresholds, gradients, and sparklines" {
     let sp = render_sparkline([0, 25, 50, 75, 100], 100, 5, "", false)
     assert visible_width(sp) == 5 && sp.contains("▁") && sp.contains("█")
 }
+
+test "v1.2 visuals: wal/matugen, border gradient, bento, svg, and 3d droplet" {
+    let wal = parse_wal_colors_text("#111111\n#ff4e5c\n#4ade80\n#facc15\n#60a5fa\n")
+    assert wal.len() == 5 && wal[1] == (255, 78, 92)
+    let mat = parse_matugen_colors_json("{\"colors\":{\"primary\":\"#ff5577\",\"secondary\":\"#66ccff\"}}")
+    assert mat.len() == 2 && mat[0] == (255, 85, 119)
+
+    let gbox = wrap_box(["hello"], "rounded", "Box", "", "#ff0000,#0000ff", true, 30)
+    assert gbox.len() == 3 && gbox[0].contains("\x1b[38;2;") && gbox[2].contains("\x1b[38;2;")
+
+    let bento_entries: Vec<Entry> = [
+        Entry { key: "os", label: "OS", icon: "", value: "Test Linux" },
+        Entry { key: "host", label: "Host", icon: "", value: "TestBox" },
+        Entry { key: "kernel", label: "Kernel", icon: "", value: "7.0" },
+        Entry { key: "cpu", label: "CPU", icon: "", value: "Test CPU" },
+        Entry { key: "gpu", label: "GPU", icon: "", value: "Test GPU" },
+        Entry { key: "memory", label: "Memory", icon: "", value: "2 GiB / 16 GiB" },
+    ]
+    let theme = get_theme("blood", rgb(220, 38, 38))
+    let bento = render_bento_card_lines(.Some("u@h"), bento_entries, theme, CardOptions { use_color: false, use_icons: false, show_palette: false }, 90)
+    let bjoined = std.text.join(bento, "\n")
+    assert bjoined.contains("System") && bjoined.contains("Hardware & Net") && bjoined.contains("u@h")
+
+    let svg = render_fetch_svg("BloodFetch 1.2.0", ["\x1b[1m\x1b[38;2;255;78;92mOS\x1b[0m : <Test & OK>"], theme)
+    assert svg.starts_with("<svg ") && svg.contains("&lt;Test &amp; OK&gt;") && svg.contains("#ff4e5c") && svg.contains("</svg>")
+
+    assert extract_percent_for_bar("vram", "1.0 GiB / 4.0 GiB (25%)") == .Some(25)
+    assert extract_percent_for_bar("gpu_usage", "72%") == .Some(72)
+
+    let modes: Vec<str> = ["ascii", "blocks", "braille", "octant", "wireframe"]
+    for md in modes {
+        let fr = render_3d_frame(0.5, 0.2, 20, 12, md, (220, 38, 38), md == "blocks")
+        assert fr.len() == 12
+        for line in fr {
+            assert visible_width(line) == 20
+        }
+    }
+}

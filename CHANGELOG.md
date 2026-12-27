@@ -2,6 +2,21 @@
 
 All notable changes to BloodFetch are documented in this file.
 
+## v1.2.0 — 2026-12-27
+
+### Added
+- **Now Playing album art (`--music-cover`):** Reads `mpris:artUrl` (`file://` URL-decoded or cached `http(s)://`) and feeds it into `auto_color` theme extraction.
+- **External desktop themes:** `--theme wal|pywal|wallust|matugen` reads `~/.cache/wal/colors`, `~/.config/wallust/colors`, and `matugen/colors.json`.
+- **Two-column Bento layout (`--layout bento`) & gradient borders (`--border-gradient`).**
+- **Real-time 3D rotating Blood droplet (`--3d`, `--3d-speed`, `--3d-shading`):** `ascii`, `blocks`, `braille`, `octant`, `wireframe` with Z-buffer and directional lighting.
+- **Background image mode (`--logo-position behind`):** Kitty `z=-1` layering behind text.
+- **SVG export (`--export-svg PATH`):** Renders ANSI-styled terminal cards into standalone dark-window SVGs.
+- **Fastfetch importer (`--import-fastfetch [PATH]`):** Converts JSONC configs (including disk/custom/command objects) safely.
+- **Self-updater (`--update`):** SHA-256 verified atomic binary update from GitHub Releases.
+- **6 new telemetry modules:** `vram`, `gpu_usage`, `zram`, `failed_units`, `containers`, and opt-in cached `updates` (49 offline modules total).
+- **Warm benchmarking:** `--benchmark --cache` now respects `fast.cache`.
+- **Ecosystem & packaging:** `nushell` & `elvish` completions, `docs/bloodfetch.1` man page, `packaging/PKGBUILD`, and `flake.nix`.
+
 ## v1.1.0 — 2026-12-27
 
 ### Added

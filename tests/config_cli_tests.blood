@@ -131,7 +131,52 @@ test "cli parsing, v1.1 flags, validation, and json v2 uniqueness" {
     let wb = render_waybar(.Some("test-user@test-host"), entries)
     assert wb.contains("\"class\": \"bloodfetch\"")
 
-    assert all_module_names().len() == 44
-    assert help_text().contains("all 44")
-    assert help_text().contains("1.1.0")
+    assert all_module_names().len() == 49
+    assert help_text().contains("all 49")
+    assert help_text().contains("1.2.0")
+}
+
+test "v1.2 fastfetch importer and new cli flags" {
+    let raw = """
+{
+  // comment line
+  "logo": { "source": "arch_small" },
+  "display": { "separator": " -> " },
+  "modules": [
+    "os",
+    { "type": "disk", "key": "Storage", "folders": "/home" },
+    { "type": "custom", "format": "Hello" },
+    { "type": "command", "key": "Date", "text": "date" }
+  ]
+}
+"""
+    assert !strip_jsonc_comments(raw).contains("comment line")
+    assert convert_fastfetch_jsonc(raw) is .Ok(out)
+        && out.contains("logo             = arch_small")
+        && out.contains("separator        =  -> ")
+        && out.contains("path = /home")
+        && out.contains("label = Storage")
+        && out.contains("value = Hello")
+        && out.contains("command = date")
+
+    let cli = parse_cli([
+        "--music-cover", "--layout=bento", "--border-gradient=#ff0000,#0000ff",
+        "--3d", "--3d-speed=1.5", "--3d-shading=octant",
+        "--export-svg=/tmp/out.svg", "--import-fastfetch", "--update",
+        "--logo-position=behind", "--theme=matugen",
+    ])
+    assert cli is .Ok(c)
+        && c.music_cover == .Some(true)
+        && c.layout == .Some("bento")
+        && c.border_gradient == .Some("#ff0000,#0000ff")
+        && c.threed
+        && c.threed_shading == .Some("octant")
+        && c.export_svg == .Some("/tmp/out.svg")
+        && c.import_fastfetch == .Some("")
+        && c.self_update
+        && c.logo_position == .Some("behind")
+        && c.theme == .Some("matugen")
+    assert parse_cli(["--layout=bogus"]) is .Err(_)
+    assert parse_cli(["--3d-shading=bogus"]) is .Err(_)
+    assert parse_cli(["--3d-speed=99"]) is .Err(_)
 }

@@ -123,6 +123,9 @@ test "octants, sextants, din99d, dithering, probe, and direct media positioning"
     assert dm_t.contains("<IMG>") && dm_t.contains("\x1b[3B")
     let dm_b = compose_direct_media("<IMG>", 2, 10, ["CARD"], 3, 2, "bottom")
     assert dm_b.contains("<IMG>") && dm_b.contains("CARD\n")
+    assert apply_kitty_z_index("\x1b_Ga=T,C=1,c=10;AA\x1b\\", -1).contains(",C=1,z=-1")
+    let dm_bg = compose_direct_media("\x1b_Ga=T,C=1;AA\x1b\\", 2, 10, ["CARD"], 3, 2, "behind")
+    assert dm_bg.contains("z=-1") && dm_bg.contains("CARD")
 }
 
 test "ascii animation parsing, LRU cycling, and video filename check" {

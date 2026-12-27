@@ -1342,10 +1342,45 @@ priv fn resize_rgba_buf(src: [u8], sw: u64, sh: u64, dw: u64, dh: u64) -> Option
     if rc == 0 { .Some(dst) } else { .None }
 }
 
-/// Formats direct-mode graphics (Sixel, iTerm2, Kitty direct) positioned as `left`, `right`, `top`, or `bottom`.
+/// Injects a Kitty z-index (e.g. `-1` for background placement behind text).
+priv fn apply_kitty_z_index(seq: str, z: i32) -> str {
+    if seq.contains(",z=") { return seq.clone() }
+    if seq.contains(",C=1") {
+        seq.replace(",C=1", ",C=1,z=${z}")
+    } else if seq.contains("a=T") {
+        seq.replace("a=T", "a=T,z=${z}")
+    } else {
+        seq.clone()
+    }
+}
+
+/// Formats direct-mode graphics (Sixel, iTerm2, Kitty direct) positioned as `left`, `right`, `top`, `bottom`, or `behind`.
 priv fn compose_direct_media(prefix_esc: str, img_rows: u64, img_w: u64, card_lines: Vec<str>, gap: u64, left_pad: u64, pos: str) -> str {
     let ch = card_lines.len()
     let eff_pos = std.text.ascii_lower_str(pos.trim())
+    if eff_pos == "behind" {
+        let total_rows = std.num.max(img_rows, ch)
+        if total_rows == 0 { return prefix_esc.clone() }
+        let card_off = if total_rows > ch { (total_rows - ch) / 2 } else { 0 }
+        let bg_seq = apply_kitty_z_index(prefix_esc, -1)
+        let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bg_seq.len() + total_rows * 64)
+        for _ in 0..total_rows { out.push_byte('\n') }
+        out.push_str("\x1b[${total_rows}A\r\x1b7")
+        if left_pad > 0 { out.push_str("\x1b[${left_pad}C") }
+        out.push_str(bg_seq)
+        out.push_str("\x1b8")
+        for i in 0..total_rows {
+            if i >= card_off && i - card_off < ch {
+                if card_lines.get_view(i - card_off) is .Some(line) {
+                    let tx_col = left_pad + 2
+                    if tx_col > 0 { out.push_str("\x1b[${tx_col}C") }
+                    out.push_str(line)
+                }
+            }
+            out.push_byte('\n')
+        }
+        return out.to_str() ?? ""
+    }
     if eff_pos == "top" {
         let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(prefix_esc.len() + (img_rows + ch) * 64)
         let total = img_rows + (if ch > 0 { 1 + ch } else { 0 })
