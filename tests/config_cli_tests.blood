@@ -1,0 +1,137 @@
+namespace bloodfetch
+
+test "section-aware config, new v1.1 styling fields, dump round-trip, and presets" {
+    let cfg = Config {}
+    let src = """
+[general]
+logo = arch_small # inline
+color = #ef4444 # accent
+banner = off
+max_width = 80
+vcenter = true
+icon_style = emoji
+header_style = pill
+
+[border]
+enabled = true
+color = #123456
+style = heavy
+title = Box
+
+[palette]
+enabled = false
+position = top
+style = diamond
+
+[bars]
+enabled = true
+width = 14
+style = smooth
+
+[image]
+width = 42
+height = 18
+logo_cache = regen
+
+[[modules]]
+name = divider
+value = Top
+
+[[modules]]
+name = disk
+path = /home
+label = HomeDisk
+color = #ef4444
+bar = true
+bar_width = 12
+bar_style = gradient
+"""
+    apply_config_text(mut cfg, src)
+    assert cfg.logo == "arch_small" && cfg.color == "#ef4444" && cfg.banner == "off" && cfg.max_width == 80
+    assert cfg.vcenter && cfg.icon_style == "emoji" && cfg.header_style == "pill"
+    assert cfg.border && cfg.border_color == "#123456" && cfg.border_style == "heavy" && cfg.border_title == "Box"
+    assert !cfg.palette && cfg.palette_position == "top" && cfg.palette_style == "diamond"
+    assert cfg.bars && cfg.bar_width == 14 && cfg.bar_style == "smooth"
+    assert cfg.image_width == 42 && cfg.image_height == 18 && cfg.logo_cache == "regen"
+    assert cfg.module_specs.len() == 2
+
+    let dumped = dump_config_text(cfg)
+    assert dumped.contains("vcenter          = true")
+    assert dumped.contains("icon_style       = emoji")
+    assert dumped.contains("header_style     = pill")
+    assert dumped.contains("palette_style    = diamond")
+    assert dumped.contains("[[modules]]") && dumped.contains("path = /home")
+
+    let cfg2 = Config {}
+    apply_config_text(mut cfg2, dumped)
+    assert cfg2.vcenter && cfg2.icon_style == "emoji" && cfg2.header_style == "pill" && cfg2.palette_style == "diamond"
+    assert cfg2.module_specs.len() == 2 && cfg2.module_specs[1].path == "/home" && cfg2.module_specs[1].bar_style == "gradient"
+
+    assert apply_preset(mut cfg2, "minimal") && cfg2.module_specs.is_empty() && cfg2.no_logo && cfg2.no_color
+    let pcfg = Config {}
+    assert apply_preset(mut pcfg, "card") && pcfg.border && pcfg.center
+    assert apply_preset(mut pcfg, "retro") && pcfg.bars
+    assert !apply_preset(mut pcfg, "nonexistent")
+}
+
+test "cli parsing, v1.1 flags, validation, and json v2 uniqueness" {
+    let cli_ok = parse_cli([
+        "-l", "fedora", "--border", "--no-banner", "--max-width", "90", "--center",
+        "--vcenter", "--icon-style=ascii", "--header-style=gradient", "--palette-style=pill",
+        "--bar-style=gradient", "--random-image", "--logo-position", "right", "--bars",
+        "--waybar", "--modules", "os,cpu", "--json", "--redraw", "--force", "--check-update",
+        "--install-completions=fish",
+    ])
+    assert cli_ok is .Ok(c)
+        && c.logo == .Some("fedora")
+        && c.banner == .Some("off")
+        && c.max_width == .Some(90)
+        && c.border == .Some(true)
+        && c.center == .Some(true)
+        && c.vcenter == .Some(true)
+        && c.icon_style == .Some("ascii")
+        && c.header_style == .Some("gradient")
+        && c.palette_style == .Some("pill")
+        && c.bar_style == .Some("gradient")
+        && c.redraw
+        && c.force
+        && c.check_update
+        && c.install_completions == .Some("fish")
+        && c.waybar
+        && c.json
+
+    assert parse_cli(["--logo"]) is .Err(_)
+    assert parse_cli(["--theme=bogus"]) is .Err(_)
+    assert parse_cli(["--preset=bogus"]) is .Err(_)
+    assert parse_cli(["--protocol=bogus"]) is .Err(_)
+    assert parse_cli(["--border-style=bogus"]) is .Err(_)
+    assert parse_cli(["--icon-style=bogus"]) is .Err(_)
+    assert parse_cli(["--header-style=bogus"]) is .Err(_)
+    assert parse_cli(["--palette-style=bogus"]) is .Err(_)
+    assert parse_cli(["--bar-style=bogus"]) is .Err(_)
+    assert parse_cli(["--center=true"]) is .Err(_)
+    assert parse_cli(["--vcenter=true"]) is .Err(_)
+    assert parse_cli(["--", "extra"]) is .Err(_)
+
+    let entries: Vec<Entry> = [
+        Entry { key: "disk", label: "Disk (/)", icon: "", value: "10 GiB / 20 GiB (50%)" },
+        Entry { key: "disk", label: "Disk (/home)", icon: "", value: "30 GiB / 60 GiB (50%)" },
+        Entry { key: "break", label: "", icon: "", value: "" },
+        Entry { key: "divider", label: "", icon: "", value: "Sec" },
+        Entry { key: "command", label: "A", icon: "", value: "1" },
+        Entry { key: "command", label: "B", icon: "", value: "2" },
+    ]
+    let js = render_json(.Some("test-user@test-host"), entries, "blood")
+    assert !js.contains("\"break\"") && !js.contains("\"divider\"")
+    assert js.contains("\"host_header\": \"test-user@test-host\"")
+    assert js.contains("\"disk\":") && js.contains("\"disk:/home\":")
+    assert js.contains("\"command\":") && js.contains("\"command:2\":")
+    assert js.contains("\"items\": [")
+
+    let wb = render_waybar(.Some("test-user@test-host"), entries)
+    assert wb.contains("\"class\": \"bloodfetch\"")
+
+    assert all_module_names().len() == 44
+    assert help_text().contains("all 44")
+    assert help_text().contains("1.1.0")
+}

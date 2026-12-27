@@ -1,0 +1,1933 @@
+namespace bloodfetch
+
+priv const VERSION: str = "1.1.0"
+
+priv struct CliArgs {
+    config_path: Option<str> = .None
+    preset: Option<str> = .None
+    logo: Option<str> = .None
+    logo_position: Option<str> = .None
+    no_logo: bool = false
+    no_color: bool = false
+    color: Option<str> = .None
+    theme: Option<str> = .None
+    gradient: Option<str> = .None
+    gradient_dir: Option<str> = .None
+    banner: Option<str> = .None
+    max_width: Option<u64> = .None
+    padding: Option<u64> = .None
+    center: Option<bool> = .None
+    vcenter: Option<bool> = .None
+    clear: Option<bool> = .None
+    border: Option<bool> = .None
+    border_style: Option<str> = .None
+    border_color: Option<str> = .None
+    border_title: Option<str> = .None
+    icons: Option<bool> = .None
+    icon_only: bool = false
+    icon_style: Option<str> = .None
+    header_style: Option<str> = .None
+    palette: Option<bool> = .None
+    palette_block: Option<bool> = .None
+    palette_rows: Option<u64> = .None
+    palette_position: Option<str> = .None
+    palette_style: Option<str> = .None
+    bars: Option<bool> = .None
+    bar_width: Option<u64> = .None
+    bar_style: Option<str> = .None
+    threshold_colors: Option<bool> = .None
+    separator: Option<str> = .None
+    disk_path: Option<str> = .None
+    image: Option<str> = .None
+    image_dir: Option<str> = .None
+    random_image: Option<bool> = .None
+    keep_logo: Option<bool> = .None
+    protocol: Option<str> = .None
+    symbols: Option<str> = .None
+    dither: Option<str> = .None
+    font_ratio: Option<f64> = .None
+    kitty_transport: Option<str> = .None
+    video_sound: Option<bool> = .None
+    logo_cache: Option<str> = .None
+    width: Option<u64> = .None
+    height: Option<u64> = .None
+    auto_color: Option<bool> = .None
+    ascii: Option<str> = .None
+    ascii_anim: Option<str> = .None
+    fps: Option<u64> = .None
+    frames: Option<u64> = .None
+    infinite: bool = false
+    hold: bool = false
+    exit_on_key: Option<bool> = .None
+    live: Option<bool> = .None
+    setup: bool = false
+    watch: bool = false
+    repo: Option<str> = .None
+    completions: Option<str> = .None
+    install_completions: Option<str> = .None
+    init_shell: Option<str> = .None
+    install_hook: Option<str> = .None
+    uninstall_hook: Option<str> = .None
+    theme_preview: bool = false
+    logo_grid: bool = false
+    check_update: bool = false
+    force: bool = false
+    custom_kv: Option<str> = .None
+    modules: Option<Vec<str>> = .None
+    all_modules: bool = false
+    json: bool = false
+    waybar: bool = false
+    benchmark: bool = false
+    help: bool = false
+    version: bool = false
+    list_modules: bool = false
+    list_logos: bool = false
+    list_themes: bool = false
+    list_presets: bool = false
+    print_default_config: bool = false
+    dump_config: bool = false
+    generate_config: bool = false
+    doctor: bool = false
+    clean_cache: bool = false
+    redraw: bool = false
+    cache: Option<bool> = .None
+}
+
+priv fn help_text() -> str {
+    r#"BloodFetch 1.1.0 — fast Linux system fetch in Blood
+
+USAGE:
+  bloodfetch [OPTIONS]
+
+IMAGE, VIDEO, GIF, RANDOM & ASCII:
+  -i, --image <PATH>         Render PNG/JPEG/WebP/GIF or video (.mp4/.mkv/.webm)
+      --image-dir <DIR>      Directory for random image selection
+      --random-image / --no-random-image  Toggle random image pick (3-item LRU)
+      --keep-logo / --no-keep-logo        Toggle reusing last randomly picked image
+      --protocol <PROTO>     auto, kitty, kitty-direct, sixel, iterm, octant, sextant, braille, halfblock, ascii
+      --symbols <MODE>       Fallback symbol mode: auto, half, sextant, octant, braille, ascii
+      --dither <MODE>        Dithering: none, ordered (Bayer 4x4), diffusion (Floyd-Steinberg)
+      --font-ratio <RATIO>   Override cell width/height aspect ratio (e.g. 0.5)
+      --kitty-transport <T>  auto, direct, file, temp, shm
+      --sound / --no-sound   Toggle audio playback (ffplay) for video files
+      --logo-cache <MODE>    Media cache mode: true, false, regen
+      --width <COLS>         Image width in terminal columns (default: 38)
+      --height <ROWS>        Max image height in terminal rows (default: 20)
+      --auto-color / --no-auto-color      Toggle dominant accent extraction from image
+      --ascii <PATH>         Custom static ASCII art file ($1..$9, ${c1}..${c9})
+      --ascii-anim <PATH>    Animated ASCII file or directory (alias: --anim)
+      --fps <N>              ASCII/video FPS (default: 8 ASCII / 12 video)
+      --frames <N>           Stop animation/video after N frames
+      --infinite             Loop animation/video until quit
+      --hold                 Ignore non-quit keys during animation
+      --exit-on-key / --no-exit-on-key    Toggle exiting animation on first keypress
+
+DISPLAY, THEME, GRADIENTS & LAYOUT:
+  -l, --logo <DISTRO>        Override ASCII logo ('blood', 'cachyos', 'arch', ...)
+      --logo-position <POS>  left, right, top, bottom, none
+      --banner / --no-banner Toggle Blood ASCII banner
+      --preset <NAME>        default, minimal, clean, dots, card, brackets, neofetch, retro, modern, compact
+      --theme <NAME>         blood, distro, catppuccin*, dracula, tokyo, gruvbox, nord, rose-pine, cyberpunk, monokai, onedark, solarized
+      --color <NAME|#HEX>    Override accent/logo color
+      --gradient <STOPS>     Multi-stop logo gradient (e.g. #ff4e5c,#dc2626,#fff5f5)
+      --gradient-dir <DIR>   Gradient direction: h, v, d (default: h)
+      --no-logo              Hide logo/image
+      --no-color             Disable ANSI colors
+      --center / --no-center Toggle horizontal centering in terminal
+      --vcenter / --no-vcenter Toggle vertical centering in terminal
+      --padding <N>          Outer horizontal margin in spaces (default: 1)
+      --max-width <COLS>     Clamp rendered layout width (default: terminal width)
+  -C, --clear / --no-clear   Toggle clearing screen before rendering
+      --redraw               Clear screen and redraw with this TTY's pinned image
+      --border / --no-border Toggle box border around info card
+      --border-style <STYLE> rounded, single, heavy, double, dashed, brackets, block, ascii
+      --border-color <COL>   Border color (name or #HEX)
+      --border-title <TEXT>  Title in the top border line
+      --icons / --no-icons   Toggle module icons
+      --icon-only            Hide labels, show icons only
+      --icon-style <STYLE>   auto, nerd, ascii, emoji, none
+      --header-style <STYLE> underline, pill, gradient, plain
+      --palette / --no-palette Toggle color palette bar
+      --palette-block        Solid rectangular palette swatches
+      --palette-dots         Colored dot/symbol palette
+      --palette-rows <1|2>   Number of palette rows
+      --palette-position <P> bottom, top, none
+      --palette-style <S>    block, pill, circle, diamond, square
+      --bars / --no-bars     Toggle percentage progress bars
+      --bar-width <N>        Progress bar width (4-40)
+      --bar-style <STYLE>    blocks, smooth, gradient, line, dots, ascii
+      --threshold-colors / --no-threshold-colors  Auto green/yellow/red % colors
+      --separator <SEP>      Separator between label and value (default: ':')
+      --disk <PATH>          Filesystem path for disk module (default: '/')
+      --custom <LABEL=VAL>   Add custom module row (with 'custom' in --modules)
+      --all                  Enable every offline module (all 44; opt-in: publicip, weather)
+      --modules <a,b,c>      Comma-separated list (disk:/home, break, divider, custom, publicip, weather)
+
+INTERACTIVE, REPO, SHELL & TOOLS:
+      --live / --no-live     Live dashboard (alt-screen, sparklines, image pane, hotkeys)
+      --setup                Interactive TUI configurator with live preview
+      --watch                Hot-reload config file in --setup when edited externally
+      --repo [PATH]          Git repository summary (onefetch-style)
+      --completions <SHELL>  Print shell completions (bash, zsh, fish)
+      --install-completions <S> Install shell completions (bash, zsh, fish)
+      --init <SHELL>         Print shell startup init snippet (bash, zsh, fish)
+      --install-hook <SHELL> Install startup hook in shell rc (bash, zsh, fish)
+      --uninstall-hook <SH>  Remove startup hook from shell rc (bash, zsh, fish)
+      --check-update         Check GitHub releases for newer version
+      --force                Overwrite existing config with --generate-config
+      --theme-preview        Preview all 15 built-in themes
+      --logo-grid            Show image or ASCII logo gallery grid
+  -c, --config <PATH>        Path to key=value config file
+      --json                 Output structured JSON (unique keys + items array)
+      --waybar               Output single-line Waybar/Polybar JSON
+      --format <FMT>         Output format shortcut (json or waybar)
+      --benchmark            Measure per-module latency in microseconds
+      --list-modules         List all offline telemetry modules
+      --list-logos           List built-in ASCII logos
+      --list-themes          List built-in color themes
+      --list-presets         List built-in layout presets
+      --print-default-config Print default config template
+      --dump-config          Print active resolved config
+      --generate-config      Write default config to ~/.config/bloodfetch/config
+      --doctor               Show terminal graphics, active probe, mux, config, and cache diagnostics
+      --clean-cache          Clear fast telemetry, media, video, probe, and LRU cache
+      --cache / --no-cache   Toggle fast disk cache for this run
+  -V, --version              Show version
+  -h, --help                 Show this help
+"#
+}
+
+priv fn take_arg(args: Vec<str>, i: u64, flag: str) -> Result<str, str> {
+    if i + 1 >= args.len() {
+        .Err("missing value for ${flag}")
+    } else {
+        .Ok(args[i + 1].clone())
+    }
+}
+
+priv fn take_opt_val(args: Vec<str>, i: u64, flag: str, eq_val: Option<str>) -> Result<(str, u64), str> {
+    match eq_val {
+        .Some(v) => .Ok((v.clone(), i + 1))
+        .None => {
+            let v = take_arg(args, i, flag)?
+            .Ok((v, i + 2))
+        }
+    }
+}
+
+priv fn reject_eq_val(flag: str, eq_val: Option<str>) -> Result<(), str> {
+    if eq_val.is_some() {
+        .Err("option ${flag} does not take a value")
+    } else {
+        .Ok(())
+    }
+}
+
+priv fn parse_bounded_val(raw: str, flag: str, lo: u64, hi: u64) -> Result<u64, str> {
+    let .Some(n) = parse_u64_prefix(raw) else { return .Err("invalid value for ${flag}") }
+    .Ok(std.num.clamp(n, lo, hi))
+}
+
+priv fn is_valid_theme(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()).replace("_", "-") {
+        "blood" | "default" | "distro"
+        | "catppuccin" | "catppuccin-mocha" | "mocha"
+        | "catppuccin-latte" | "latte"
+        | "catppuccin-macchiato" | "macchiato"
+        | "catppuccin-frappe" | "frappe"
+        | "nord" | "gruvbox" | "gruvbox-dark"
+        | "tokyo" | "tokyo-night" | "tokyonight"
+        | "dracula" | "rose-pine" | "rosepine"
+        | "cyberpunk" | "monokai"
+        | "onedark" | "one-dark"
+        | "solarized" | "solarized-dark" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_preset(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "default" | "minimal" | "clean" | "dots" | "card" | "modern-card"
+        | "brackets" | "neofetch" | "retro" | "modern" | "compact" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_protocol(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "auto" | "kitty" | "kitty-direct" | "sixel" | "iterm" | "iterm2"
+        | "octant" | "octants" | "sextant" | "sextants"
+        | "braille" | "halfblock" | "ansi" | "blocks" | "ascii" | "ascii-img" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_symbols(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "auto" | "half" | "halfblock" | "blocks" | "sextant" | "sextants"
+        | "octant" | "octants" | "braille" | "ascii" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_dither(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "none" | "ordered" | "bayer" | "diffusion" | "floyd" | "fs" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_kitty_transport(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "auto" | "direct" | "file" | "temp" | "shm" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_border_style(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "rounded" | "light" | "single" | "heavy" | "thick"
+        | "double" | "dashed" | "dots" | "brackets" | "block" | "ascii" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_bar_style(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "blocks" | "smooth" | "gradient" | "line" | "dots" | "ascii" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_icon_style(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "auto" | "nerd" | "ascii" | "emoji" | "none" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_header_style(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "underline" | "pill" | "gradient" | "plain" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_palette_style(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "block" | "pill" | "circle" | "diamond" | "square" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_logo_position(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "left" | "right" | "top" | "bottom" | "none" | "hidden" => true
+        _ => false
+    }
+}
+
+priv fn is_valid_palette_position(name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "bottom" | "top" | "none" => true
+        _ => false
+    }
+}
+
+priv fn parse_cli(args: Vec<str>) -> Result<CliArgs, str> {
+    let out = CliArgs {}
+    loop (i: u64 = 0) {
+        if i >= args.len() { break .Ok(out) }
+        let raw_arg = args[i].clone()
+        if raw_arg == "--" {
+            if i + 1 < args.len() {
+                break .Err("unexpected positional argument: ${args[i + 1]}")
+            }
+            break .Ok(out)
+        }
+        let (arg, eq_val): (str, Option<str>) = if raw_arg.starts_with("--") {
+            match split_once_pair(raw_arg, "=") {
+                .Some((k, v)) => (k, .Some(v))
+                .None => (raw_arg, .None)
+            }
+        } else {
+            (raw_arg, .None)
+        }
+        match arg {
+            "-h" | "--help" => { reject_eq_val(arg, eq_val)?; out.help = true; continue(i + 1) }
+            "-V" | "--version" => { reject_eq_val(arg, eq_val)?; out.version = true; continue(i + 1) }
+            "--no-logo" => { reject_eq_val(arg, eq_val)?; out.no_logo = true; continue(i + 1) }
+            "--no-color" => { reject_eq_val(arg, eq_val)?; out.no_color = true; continue(i + 1) }
+            "--auto-color" => { reject_eq_val(arg, eq_val)?; out.auto_color = .Some(true); continue(i + 1) }
+            "--no-auto-color" => { reject_eq_val(arg, eq_val)?; out.auto_color = .Some(false); continue(i + 1) }
+            "--banner" => { reject_eq_val(arg, eq_val)?; out.banner = .Some("on"); continue(i + 1) }
+            "--no-banner" => { reject_eq_val(arg, eq_val)?; out.banner = .Some("off"); continue(i + 1) }
+            "--center" => { reject_eq_val(arg, eq_val)?; out.center = .Some(true); continue(i + 1) }
+            "--no-center" => { reject_eq_val(arg, eq_val)?; out.center = .Some(false); continue(i + 1) }
+            "--vcenter" => { reject_eq_val(arg, eq_val)?; out.vcenter = .Some(true); continue(i + 1) }
+            "--no-vcenter" => { reject_eq_val(arg, eq_val)?; out.vcenter = .Some(false); continue(i + 1) }
+            "--icon-style" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_icon_style(v) { break .Err("unknown icon style: ${v}") }
+                out.icon_style = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--header-style" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_header_style(v) { break .Err("unknown header style: ${v}") }
+                out.header_style = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--palette-style" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_palette_style(v) { break .Err("unknown palette style: ${v}") }
+                out.palette_style = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--install-completions" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.install_completions = .Some(v); continue(next) }
+            "--check-update" => { reject_eq_val(arg, eq_val)?; out.check_update = true; continue(i + 1) }
+            "--force" => { reject_eq_val(arg, eq_val)?; out.force = true; continue(i + 1) }
+            "-C" | "--clear" => { reject_eq_val(arg, eq_val)?; out.clear = .Some(true); continue(i + 1) }
+            "--no-clear" => { reject_eq_val(arg, eq_val)?; out.clear = .Some(false); continue(i + 1) }
+            "--border" => { reject_eq_val(arg, eq_val)?; out.border = .Some(true); continue(i + 1) }
+            "--no-border" => { reject_eq_val(arg, eq_val)?; out.border = .Some(false); continue(i + 1) }
+            "--icons" => { reject_eq_val(arg, eq_val)?; out.icons = .Some(true); continue(i + 1) }
+            "--no-icons" => { reject_eq_val(arg, eq_val)?; out.icons = .Some(false); continue(i + 1) }
+            "--icon-only" => { reject_eq_val(arg, eq_val)?; out.icon_only = true; continue(i + 1) }
+            "--palette" => { reject_eq_val(arg, eq_val)?; out.palette = .Some(true); continue(i + 1) }
+            "--no-palette" => { reject_eq_val(arg, eq_val)?; out.palette = .Some(false); continue(i + 1) }
+            "--palette-block" => { reject_eq_val(arg, eq_val)?; out.palette_block = .Some(true); continue(i + 1) }
+            "--palette-dots" => { reject_eq_val(arg, eq_val)?; out.palette_block = .Some(false); continue(i + 1) }
+            "--bars" => { reject_eq_val(arg, eq_val)?; out.bars = .Some(true); continue(i + 1) }
+            "--no-bars" => { reject_eq_val(arg, eq_val)?; out.bars = .Some(false); continue(i + 1) }
+            "--threshold-colors" => { reject_eq_val(arg, eq_val)?; out.threshold_colors = .Some(true); continue(i + 1) }
+            "--no-threshold-colors" => { reject_eq_val(arg, eq_val)?; out.threshold_colors = .Some(false); continue(i + 1) }
+            "--sound" => { reject_eq_val(arg, eq_val)?; out.video_sound = .Some(true); continue(i + 1) }
+            "--no-sound" => { reject_eq_val(arg, eq_val)?; out.video_sound = .Some(false); continue(i + 1) }
+            "--setup" => { reject_eq_val(arg, eq_val)?; out.setup = true; continue(i + 1) }
+            "--watch" => { reject_eq_val(arg, eq_val)?; out.watch = true; continue(i + 1) }
+            "--theme-preview" => { reject_eq_val(arg, eq_val)?; out.theme_preview = true; continue(i + 1) }
+            "--logo-grid" => { reject_eq_val(arg, eq_val)?; out.logo_grid = true; continue(i + 1) }
+            "--repo" => {
+                match eq_val {
+                    .Some(v) => { out.repo = .Some(v); continue(i + 1) }
+                    .None => if i + 1 < args.len() && !args[i + 1].starts_with("-") {
+                        out.repo = .Some(args[i + 1].clone())
+                        continue(i + 2)
+                    } else {
+                        out.repo = .Some(".")
+                        continue(i + 1)
+                    }
+                }
+            }
+            "--completions" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.completions = .Some(v); continue(next) }
+            "--init" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.init_shell = .Some(v); continue(next) }
+            "--install-hook" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.install_hook = .Some(v); continue(next) }
+            "--uninstall-hook" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.uninstall_hook = .Some(v); continue(next) }
+            "--symbols" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_symbols(v) { break .Err("unknown symbols mode: ${v}") }
+                out.symbols = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--dither" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_dither(v) { break .Err("unknown dither mode: ${v}") }
+                out.dither = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--font-ratio" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                let .Ok(fr) = try std.num.parse_f64(v.trim()) else { break .Err("invalid --font-ratio: ${v}") }
+                if fr <= 0.05 || fr >= 4.0 { break .Err("--font-ratio must be between 0.05 and 4.0") }
+                out.font_ratio = .Some(fr)
+                continue(next)
+            }
+            "--kitty-transport" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_kitty_transport(v) { break .Err("unknown --kitty-transport: ${v}") }
+                out.kitty_transport = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--gradient" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.gradient = .Some(v); continue(next) }
+            "--gradient-dir" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.gradient_dir = .Some(std.text.ascii_lower_str(v))
+                continue(next)
+            }
+            "--random-image" => { reject_eq_val(arg, eq_val)?; out.random_image = .Some(true); continue(i + 1) }
+            "--no-random-image" => { reject_eq_val(arg, eq_val)?; out.random_image = .Some(false); continue(i + 1) }
+            "--keep-logo" => { reject_eq_val(arg, eq_val)?; out.keep_logo = .Some(true); continue(i + 1) }
+            "--no-keep-logo" => { reject_eq_val(arg, eq_val)?; out.keep_logo = .Some(false); continue(i + 1) }
+            "--infinite" => { reject_eq_val(arg, eq_val)?; out.infinite = true; continue(i + 1) }
+            "--hold" => { reject_eq_val(arg, eq_val)?; out.hold = true; continue(i + 1) }
+            "--exit-on-key" => { reject_eq_val(arg, eq_val)?; out.exit_on_key = .Some(true); continue(i + 1) }
+            "--no-exit-on-key" => { reject_eq_val(arg, eq_val)?; out.exit_on_key = .Some(false); continue(i + 1) }
+            "--live" => { reject_eq_val(arg, eq_val)?; out.live = .Some(true); continue(i + 1) }
+            "--no-live" => { reject_eq_val(arg, eq_val)?; out.live = .Some(false); continue(i + 1) }
+            "--all" => { reject_eq_val(arg, eq_val)?; out.all_modules = true; continue(i + 1) }
+            "--json" => { reject_eq_val(arg, eq_val)?; out.json = true; continue(i + 1) }
+            "--waybar" => { reject_eq_val(arg, eq_val)?; out.waybar = true; continue(i + 1) }
+            "--benchmark" => { reject_eq_val(arg, eq_val)?; out.benchmark = true; continue(i + 1) }
+            "--list-modules" => { reject_eq_val(arg, eq_val)?; out.list_modules = true; continue(i + 1) }
+            "--list-logos" => { reject_eq_val(arg, eq_val)?; out.list_logos = true; continue(i + 1) }
+            "--list-themes" => { reject_eq_val(arg, eq_val)?; out.list_themes = true; continue(i + 1) }
+            "--list-presets" => { reject_eq_val(arg, eq_val)?; out.list_presets = true; continue(i + 1) }
+            "--print-default-config" => { reject_eq_val(arg, eq_val)?; out.print_default_config = true; continue(i + 1) }
+            "--dump-config" => { reject_eq_val(arg, eq_val)?; out.dump_config = true; continue(i + 1) }
+            "--generate-config" => { reject_eq_val(arg, eq_val)?; out.generate_config = true; continue(i + 1) }
+            "--doctor" => { reject_eq_val(arg, eq_val)?; out.doctor = true; continue(i + 1) }
+            "--clean-cache" => { reject_eq_val(arg, eq_val)?; out.clean_cache = true; continue(i + 1) }
+            "--redraw" => { reject_eq_val(arg, eq_val)?; out.redraw = true; continue(i + 1) }
+            "--cache" => { reject_eq_val(arg, eq_val)?; out.cache = .Some(true); continue(i + 1) }
+            "--no-cache" => { reject_eq_val(arg, eq_val)?; out.cache = .Some(false); continue(i + 1) }
+            "--preset" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_preset(v) { break .Err("unknown preset: ${v}") }
+                out.preset = .Some(v)
+                continue(next)
+            }
+            "-l" | "--logo" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.logo = .Some(v); continue(next) }
+            "--logo-position" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_logo_position(v) { break .Err("unknown logo position: ${v}") }
+                out.logo_position = .Some(v)
+                continue(next)
+            }
+            "-i" | "--image" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.image = .Some(v); continue(next) }
+            "--image-dir" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.image_dir = .Some(v); continue(next) }
+            "--protocol" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_protocol(v) { break .Err("unknown protocol: ${v}") }
+                out.protocol = .Some(v)
+                continue(next)
+            }
+            "--logo-cache" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                let .Some(norm) = normalize_logo_cache(v) else { break .Err("invalid --logo-cache value: ${v} (expected true, false, or regen)") }
+                out.logo_cache = .Some(norm)
+                continue(next)
+            }
+            "--width" | "--image-width-cols" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.width = .Some(parse_bounded_val(v, arg, 1, 256)?)
+                continue(next)
+            }
+            "--height" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.height = .Some(parse_bounded_val(v, arg, 1, 128)?)
+                continue(next)
+            }
+            "--max-width" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.max_width = .Some(parse_bounded_val(v, arg, 0, 512)?)
+                continue(next)
+            }
+            "--padding" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.padding = .Some(parse_bounded_val(v, arg, 0, 64)?)
+                continue(next)
+            }
+            "--palette-rows" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.palette_rows = .Some(parse_bounded_val(v, arg, 1, 2)?)
+                continue(next)
+            }
+            "--palette-position" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_palette_position(v) { break .Err("unknown palette position: ${v}") }
+                out.palette_position = .Some(v)
+                continue(next)
+            }
+            "--bar-width" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.bar_width = .Some(parse_bounded_val(v, arg, 4, 40)?)
+                continue(next)
+            }
+            "--bar-style" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_bar_style(v) { break .Err("unknown bar style: ${v}") }
+                out.bar_style = .Some(v)
+                continue(next)
+            }
+            "--ascii" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.ascii = .Some(v); continue(next) }
+            "--ascii-anim" | "--anim" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.ascii_anim = .Some(v); continue(next) }
+            "--fps" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.fps = .Some(parse_bounded_val(v, arg, 1, 120)?)
+                continue(next)
+            }
+            "--frames" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.frames = .Some(parse_bounded_val(v, arg, 0, 1000000)?)
+                continue(next)
+            }
+            "--custom" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.custom_kv = .Some(v); continue(next) }
+            "--color" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.color = .Some(v); continue(next) }
+            "--theme" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_theme(v) { break .Err("unknown theme: ${v}") }
+                out.theme = .Some(v)
+                continue(next)
+            }
+            "--border-style" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                if !is_valid_border_style(v) { break .Err("unknown border style: ${v}") }
+                out.border_style = .Some(v)
+                continue(next)
+            }
+            "--border-color" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.border_color = .Some(v); continue(next) }
+            "--border-title" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.border_title = .Some(v); continue(next) }
+            "--separator" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.separator = .Some(v); continue(next) }
+            "--disk" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.disk_path = .Some(v); continue(next) }
+            "--modules" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                out.modules = .Some(parse_module_list(v))
+                continue(next)
+            }
+            "--format" => {
+                let (v, next) = take_opt_val(args, i, arg, eq_val)?
+                let fmt = std.text.ascii_lower_str(v.trim())
+                if fmt == "json" { out.json = true }
+                else if fmt == "waybar" { out.waybar = true }
+                else { break .Err("unknown format: ${fmt} (expected json or waybar)") }
+                continue(next)
+            }
+            "-c" | "--config" => { let (v, next) = take_opt_val(args, i, arg, eq_val)?; out.config_path = .Some(v); continue(next) }
+            _ => break .Err("unknown option: ${arg}")
+        }
+    }
+}
+
+priv fn apply_cli(mut cfg: Config, move cli: CliArgs) {
+    match cli.preset { .Some(p) => { let _ok = apply_preset(mut cfg, p) }, .None => () }
+    match cli.logo { .Some(v) => cfg.logo = v, .None => () }
+    match cli.logo_position { .Some(v) => cfg.logo_position = std.text.ascii_lower_str(v), .None => () }
+    if cli.no_logo { cfg.no_logo = true }
+    if cli.no_color { cfg.no_color = true }
+    match cli.color { .Some(v) => cfg.color = v, .None => () }
+    match cli.theme { .Some(v) => cfg.theme = v, .None => () }
+    match cli.gradient { .Some(v) => cfg.gradient = v, .None => () }
+    match cli.gradient_dir { .Some(v) => cfg.gradient_dir = v, .None => () }
+    match cli.banner { .Some(v) => cfg.banner = v, .None => () }
+    if cli.max_width is .Some(v) { cfg.max_width = v }
+    if cli.padding is .Some(v) { cfg.padding = v }
+    if cli.center is .Some(v) { cfg.center = v }
+    if cli.vcenter is .Some(v) { cfg.vcenter = v }
+    if cli.clear is .Some(v) { cfg.clear = v }
+    if cli.border is .Some(v) { cfg.border = v }
+    match cli.border_style { .Some(v) => cfg.border_style = v, .None => () }
+    match cli.border_color { .Some(v) => cfg.border_color = v, .None => () }
+    match cli.border_title { .Some(v) => cfg.border_title = v, .None => () }
+    if cli.icons is .Some(v) { cfg.icons = v }
+    if cli.icon_only { cfg.icon_only = true }
+    match cli.icon_style { .Some(v) => cfg.icon_style = v, .None => () }
+    match cli.header_style { .Some(v) => cfg.header_style = v, .None => () }
+    if cli.palette is .Some(v) { cfg.palette = v }
+    if cli.palette_block is .Some(v) { cfg.palette_block = v }
+    if cli.palette_rows is .Some(v) { cfg.palette_rows = v }
+    match cli.palette_position { .Some(v) => cfg.palette_position = std.text.ascii_lower_str(v), .None => () }
+    match cli.palette_style { .Some(v) => cfg.palette_style = v, .None => () }
+    if cli.bars is .Some(v) { cfg.bars = v }
+    if cli.bar_width is .Some(v) { cfg.bar_width = v }
+    match cli.bar_style { .Some(v) => cfg.bar_style = std.text.ascii_lower_str(v), .None => () }
+    if cli.threshold_colors is .Some(v) { cfg.threshold_colors = v }
+    match cli.separator { .Some(v) => cfg.separator = v, .None => () }
+    match cli.disk_path { .Some(v) => cfg.disk_path = v, .None => () }
+    match cli.image { .Some(v) => cfg.image = v, .None => () }
+    match cli.image_dir { .Some(v) => cfg.image_dir = v, .None => () }
+    if cli.random_image is .Some(v) { cfg.random_image = v }
+    if cli.keep_logo is .Some(v) { cfg.keep_logo = v }
+    match cli.protocol { .Some(v) => cfg.protocol = v, .None => () }
+    match cli.symbols { .Some(v) => cfg.symbols = v, .None => () }
+    match cli.dither { .Some(v) => cfg.dither = v, .None => () }
+    if cli.font_ratio is .Some(v) { cfg.font_ratio = v }
+    match cli.kitty_transport { .Some(v) => cfg.kitty_transport = v, .None => () }
+    if cli.video_sound is .Some(v) { cfg.video_sound = v }
+    match cli.logo_cache { .Some(v) => cfg.logo_cache = v, .None => () }
+    if cli.width is .Some(v) { cfg.image_width = v }
+    if cli.height is .Some(v) { cfg.image_height = v }
+    if cli.auto_color is .Some(v) { cfg.auto_color = v }
+    match cli.ascii { .Some(v) => cfg.ascii = v, .None => () }
+    match cli.ascii_anim { .Some(v) => cfg.ascii_anim = v, .None => () }
+    if cli.fps is .Some(v) { cfg.fps = v }
+    if cli.frames is .Some(v) { cfg.frames = v }
+    if cli.infinite { cfg.infinite = true }
+    if cli.hold { cfg.hold = true }
+    if cli.exit_on_key is .Some(v) { cfg.exit_on_key = v }
+    if cli.live is .Some(v) { cfg.live = v }
+    if cli.cache is .Some(v) { cfg.cache = v }
+    match cli.custom_kv {
+        .Some(kv) => {
+            if split_once_pair(kv, "=") is .Some((l, r)) {
+                cfg.custom_label = l.trim()
+                cfg.custom_value = r.trim()
+            } else {
+                cfg.custom_label = "Custom"
+                cfg.custom_value = kv
+            }
+        }
+        .None => ()
+    }
+    match cli.modules { .Some(v) => cfg.modules = v, .None => () }
+}
+
+priv struct CollectCtx {
+    disk_path: str
+    custom_label: str
+    custom_value: str
+    icon_style: str = "nerd"
+    gpus_scanned: bool = false
+    gpus: Vec<PciGpu> = []
+    cache: FastCache = FastCache {}
+    meminfo_loaded: bool = false
+    meminfo: Option<str> = .None
+    route_loaded: bool = false
+    route_iface: str = ""
+    net_ifaces_loaded: bool = false
+    net_ifaces: Vec<str> = []
+    proc_ver_loaded: bool = false
+    proc_ver: Option<str> = .None
+    os_rel_loaded: bool = false
+    os_rel: Option<str> = .None
+    proc_entries_loaded: bool = false
+    proc_entries: Vec<str> = []
+    power_entries_loaded: bool = false
+    power_entries: Vec<str> = []
+    drm_entries_loaded: bool = false
+    drm_entries: Vec<str> = []
+    prefetched_cmds: Map<str, Option<str>> = Map.new()
+}
+
+priv fn list_dir_names(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list(dir)).ok() else { return [] }
+    let out: Vec<str> = []
+    for e in entries { out.push(e.name.clone()) }
+    out
+}
+
+priv fn ctx_meminfo(mut ctx: CollectCtx) -> Option<str> needs { std.sys.Fs } {
+    if !ctx.meminfo_loaded {
+        ctx.meminfo = read_file_opt("/proc/meminfo")
+        ctx.meminfo_loaded = true
+    }
+    ctx.meminfo.clone()
+}
+
+priv fn ctx_route_iface(mut ctx: CollectCtx) -> str needs { std.sys.Fs } {
+    if !ctx.route_loaded {
+        let route = read_file_opt("/proc/net/route") ?? ""
+        ctx.route_iface = parse_default_route_iface(route) ?? ""
+        ctx.route_loaded = true
+    }
+    ctx.route_iface.clone()
+}
+
+priv fn ctx_net_ifaces(mut ctx: CollectCtx) -> Vec<str> needs { std.sys.Fs } {
+    if !ctx.net_ifaces_loaded {
+        ctx.net_ifaces = list_dir_names("/sys/class/net")
+        ctx.net_ifaces_loaded = true
+    }
+    ctx.net_ifaces.clone()
+}
+
+priv fn ctx_proc_ver(mut ctx: CollectCtx) -> Option<str> needs { std.sys.Fs } {
+    if !ctx.proc_ver_loaded {
+        ctx.proc_ver = read_file_opt("/proc/version")
+        ctx.proc_ver_loaded = true
+    }
+    ctx.proc_ver.clone()
+}
+
+priv fn ctx_os_rel(mut ctx: CollectCtx) -> Option<str> needs { std.sys.Fs } {
+    if !ctx.os_rel_loaded {
+        ctx.os_rel = read_os_release_text()
+        ctx.os_rel_loaded = true
+    }
+    ctx.os_rel.clone()
+}
+
+priv fn ctx_proc_entries(mut ctx: CollectCtx) -> Vec<str> needs { std.sys.Fs } {
+    if !ctx.proc_entries_loaded {
+        ctx.proc_entries = list_dir_names("/proc")
+        ctx.proc_entries_loaded = true
+    }
+    ctx.proc_entries.clone()
+}
+
+priv fn ctx_power_entries(mut ctx: CollectCtx) -> Vec<str> needs { std.sys.Fs } {
+    if !ctx.power_entries_loaded {
+        ctx.power_entries = list_dir_names("/sys/class/power_supply")
+        ctx.power_entries_loaded = true
+    }
+    ctx.power_entries.clone()
+}
+
+priv fn ctx_drm_entries(mut ctx: CollectCtx) -> Vec<str> needs { std.sys.Fs } {
+    if !ctx.drm_entries_loaded {
+        ctx.drm_entries = list_dir_names("/sys/class/drm")
+        ctx.drm_entries_loaded = true
+    }
+    ctx.drm_entries.clone()
+}
+
+priv fn get_gpu_entry(mut ctx: CollectCtx, mode: str) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    if !ctx.gpus_scanned {
+        if ctx.cache.valid && !ctx.cache.pci_gpus_raw.is_empty() {
+            let decoded = decode_pci_gpus(ctx.cache.pci_gpus_raw)
+            refresh_gpu_runtime(mut decoded)
+            ctx.gpus = decoded
+        } else {
+            ctx.gpus = scan_pci_gpus()
+            ctx.cache.pci_gpus_raw = encode_pci_gpus(ctx.gpus)
+            ctx.cache.dirty = true
+        }
+        ctx.gpus_scanned = true
+    }
+    format_gpu_list(ctx.gpus, mode)
+}
+
+priv fn format_disk_entry(mount: str, val: str) -> Entry {
+    let m = mount.trim()
+    if m == "/" {
+        Entry { key: "disk", label: "Disk (/)", icon: module_icon("disk"), value: val.clone() }
+    } else if m.len() > 8 {
+        Entry { key: "disk", label: "Disk", icon: module_icon("disk"), value: "${val} (${m})" }
+    } else {
+        Entry { key: "disk", label: "Disk (${m})", icon: module_icon("disk"), value: val.clone() }
+    }
+}
+
+priv fn collect_one(name: str, mut ctx: CollectCtx) -> Option<Entry> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let key = std.text.ascii_lower_str(name.trim())
+    if key.starts_with("disk:") {
+        let mount_v: view str = key[5..]
+        let mount = mount_v.trim()
+        if !mount.is_empty() {
+            let v = detect_disk(mount)?
+            return .Some(format_disk_entry(mount, v))
+        }
+    }
+    match key {
+        "os" => {
+            let v = if ctx.cache.valid && !ctx.cache.os.is_empty() {
+                ctx.cache.os.clone()
+            } else {
+                let d = detect_os_from(ctx_os_rel(mut ctx))?
+                ctx.cache.os = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "os", label: "OS", icon: distro_icon(v), value: v })
+        }
+        "os_age" | "age" => {
+            let v = detect_os_age()?
+            .Some(Entry { key: "os_age", label: "OS Age", icon: module_icon("os_age"), value: v })
+        }
+        "host" => {
+            let v = if ctx.cache.valid && !ctx.cache.host.is_empty() {
+                ctx.cache.host.clone()
+            } else {
+                let d = detect_host()?
+                ctx.cache.host = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "host", label: "Host", icon: module_icon("host"), value: v })
+        }
+        "board" => {
+            let v = if ctx.cache.valid && !ctx.cache.board.is_empty() {
+                ctx.cache.board.clone()
+            } else {
+                let d = detect_board()?
+                ctx.cache.board = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "board", label: "Board", icon: module_icon("board"), value: v })
+        }
+        "kernel" => {
+            let v = detect_kernel_from(ctx_proc_ver(mut ctx))?
+            .Some(Entry { key: "kernel", label: "Kernel", icon: module_icon("kernel"), value: v })
+        }
+        "uptime" => {
+            let v = detect_uptime()?
+            .Some(Entry { key: "uptime", label: "Uptime", icon: module_icon("uptime"), value: v })
+        }
+        "packages" => {
+            let v = if ctx.cache.valid && !ctx.cache.packages.is_empty() {
+                ctx.cache.packages.clone()
+            } else {
+                let rpm_pre = ctx.prefetched_cmds.lookup("rpm")
+                let d = detect_packages_with_rpm(rpm_pre)?
+                ctx.cache.packages = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "packages", label: "Packages", icon: module_icon("packages"), value: v })
+        }
+        "shell" => {
+            let v = detect_shell()?
+            .Some(Entry { key: "shell", label: "Shell", icon: module_icon("shell"), value: v })
+        }
+        "desktop" => {
+            let (de, wm0, wm_type) = detect_desktop_env_only()
+            let wm = if wm0.is_empty() {
+                scan_wm_from_proc(ctx_proc_entries(mut ctx)) ?? ""
+            } else {
+                wm0
+            }
+            let v = format_desktop(de, wm, wm_type)?
+            .Some(Entry { key: "desktop", label: "Desktop", icon: module_icon("desktop"), value: v })
+        }
+        "font" => {
+            let v = detect_font()?
+            .Some(Entry { key: "font", label: "Font", icon: module_icon("font"), value: v })
+        }
+        "terminal" => {
+            let v = detect_terminal()?
+            .Some(Entry { key: "terminal", label: "Terminal", icon: module_icon("terminal"), value: v })
+        }
+        "cpu" => {
+            let v = if ctx.cache.valid && !ctx.cache.cpu.is_empty() {
+                ctx.cache.cpu.clone()
+            } else {
+                let d = detect_cpu()?
+                ctx.cache.cpu = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "cpu", label: "CPU", icon: module_icon("cpu"), value: v })
+        }
+        "cpu_detail" => {
+            let v = if ctx.cache.valid && !ctx.cache.cpu_detail.is_empty() {
+                ctx.cache.cpu_detail.clone()
+            } else {
+                let d = detect_cpu_detail()?
+                ctx.cache.cpu_detail = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "cpu_detail", label: "CPU Detail", icon: module_icon("cpu_detail"), value: v })
+        }
+        "vulkan" => {
+            let v = if ctx.cache.valid && !ctx.cache.vulkan.is_empty() {
+                ctx.cache.vulkan.clone()
+            } else {
+                let d = detect_vulkan_from(ctx.prefetched_cmds)?
+                ctx.cache.vulkan = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "vulkan", label: "Vulkan", icon: module_icon("vulkan"), value: v })
+        }
+        "opencl" => {
+            let v = if ctx.cache.valid && !ctx.cache.opencl.is_empty() {
+                ctx.cache.opencl.clone()
+            } else {
+                let d = detect_opencl()?
+                ctx.cache.opencl = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "opencl", label: "OpenCL", icon: module_icon("opencl"), value: v })
+        }
+        "physicaldisk" => {
+            let v = if ctx.cache.valid && !ctx.cache.physicaldisk.is_empty() {
+                ctx.cache.physicaldisk.clone()
+            } else {
+                let d = detect_physicaldisk()?
+                ctx.cache.physicaldisk = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "physicaldisk", label: "Disks", icon: module_icon("physicaldisk"), value: v })
+        }
+        "diskio" => {
+            let v = detect_diskio()?
+            .Some(Entry { key: "diskio", label: "Disk I/O", icon: module_icon("diskio"), value: v })
+        }
+        "wallpaper" => {
+            let v = detect_wallpaper()?
+            .Some(Entry { key: "wallpaper", label: "Wallpaper", icon: module_icon("wallpaper"), value: v })
+        }
+        "publicip" => {
+            let v = detect_publicip()?
+            .Some(Entry { key: "publicip", label: "Public IP", icon: module_icon("publicip"), value: v })
+        }
+        "weather" => {
+            let v = detect_weather()?
+            .Some(Entry { key: "weather", label: "Weather", icon: module_icon("weather"), value: v })
+        }
+        "cpu_usage" => {
+            let v = detect_cpu_usage()?
+            .Some(Entry { key: "cpu_usage", label: "CPU Usage", icon: module_icon("cpu_usage"), value: v })
+        }
+        "temp" => {
+            let (v, found_path) = detect_temp_with_cache(ctx.cache.temp_path)?
+            if found_path != ctx.cache.temp_path {
+                ctx.cache.temp_path = found_path
+                ctx.cache.dirty = true
+            }
+            .Some(Entry { key: "temp", label: "Temp", icon: module_icon("temp"), value: v })
+        }
+        "gpu" => {
+            let v = get_gpu_entry(mut ctx, "auto")?
+            .Some(Entry { key: "gpu", label: "GPU", icon: module_icon("gpu"), value: v })
+        }
+        "dgpu" => {
+            let v = get_gpu_entry(mut ctx, "dgpu")?
+            .Some(Entry { key: "dgpu", label: "dGPU", icon: module_icon("dgpu"), value: v })
+        }
+        "igpu" => {
+            let v = get_gpu_entry(mut ctx, "igpu")?
+            .Some(Entry { key: "igpu", label: "iGPU", icon: module_icon("igpu"), value: v })
+        }
+        "gpu_driver" | "driver" => {
+            let v = if ctx.cache.valid && !ctx.cache.gpu_driver.is_empty() {
+                ctx.cache.gpu_driver.clone()
+            } else {
+                let d = detect_gpu_driver_from(ctx_drm_entries(mut ctx))?
+                ctx.cache.gpu_driver = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "gpu_driver", label: "GPU Driver", icon: module_icon("gpu_driver"), value: v })
+        }
+        "memory" | "mem" => {
+            let v = detect_memory_from(ctx_meminfo(mut ctx))?
+            .Some(Entry { key: "memory", label: "Memory", icon: module_icon("memory"), value: v })
+        }
+        "swap" => {
+            let v = detect_swap_from(ctx_meminfo(mut ctx))?
+            .Some(Entry { key: "swap", label: "Swap", icon: module_icon("swap"), value: v })
+        }
+        "disk" => {
+            let v = detect_disk(ctx.disk_path)?
+            .Some(format_disk_entry(ctx.disk_path, v))
+        }
+        "battery" => {
+            let v = detect_battery_from(ctx_power_entries(mut ctx))?
+            .Some(Entry { key: "battery", label: "Battery", icon: module_icon("battery"), value: v })
+        }
+        "power_profile" | "power" => {
+            let v = detect_power_profile()?
+            .Some(Entry { key: "power_profile", label: "Power", icon: module_icon("power_profile"), value: v })
+        }
+        "brightness" => {
+            let v = detect_brightness()?
+            .Some(Entry { key: "brightness", label: "Brightness", icon: module_icon("brightness"), value: v })
+        }
+        "display" => {
+            let v = if ctx.cache.valid && !ctx.cache.display.is_empty() {
+                ctx.cache.display.clone()
+            } else {
+                let d = detect_display_from(ctx_drm_entries(mut ctx))?
+                ctx.cache.display = d.clone()
+                ctx.cache.dirty = true
+                d
+            }
+            .Some(Entry { key: "display", label: "Display", icon: module_icon("display"), value: v })
+        }
+        "sound" => detect_sound_from(ctx.prefetched_cmds)
+        "media" => {
+            let v = detect_media_from(ctx.prefetched_cmds)?
+            .Some(Entry { key: "media", label: "Media", icon: module_icon("media"), value: v })
+        }
+        "bluetooth" => {
+            let v = detect_bluetooth_from(ctx_power_entries(mut ctx), ctx.prefetched_cmds)?
+            .Some(Entry { key: "bluetooth", label: "Bluetooth", icon: module_icon("bluetooth"), value: v })
+        }
+        "wifi" => {
+            let pref = ctx_route_iface(mut ctx)
+            let ifaces = ctx_net_ifaces(mut ctx)
+            let v = detect_wifi_from(pref, ifaces, ctx.prefetched_cmds)?
+            .Some(Entry { key: "wifi", label: "Wi-Fi", icon: module_icon("wifi"), value: v })
+        }
+        "net_io" | "network" | "net" => {
+            let pref = ctx_route_iface(mut ctx)
+            let ifaces = ctx_net_ifaces(mut ctx)
+            detect_net_io_from(pref, ifaces)
+        }
+        "local_ip" => {
+            let v = detect_local_ip_from(ctx_route_iface(mut ctx))?
+            .Some(Entry { key: "local_ip", label: "Local IP", icon: module_icon("local_ip"), value: v })
+        }
+        "locale" => {
+            let v = detect_locale()?
+            .Some(Entry { key: "locale", label: "Locale", icon: module_icon("locale"), value: v })
+        }
+        "processes" | "procs" => {
+            let v = detect_processes_from(ctx_proc_entries(mut ctx))?
+            .Some(Entry { key: "processes", label: "Processes", icon: module_icon("processes"), value: v })
+        }
+        "init" | "initsystem" => {
+            let v = detect_init()?
+            .Some(Entry { key: "init", label: "Init", icon: module_icon("init"), value: v })
+        }
+        "container" | "vm" => {
+            let v = detect_container_from(ctx_proc_ver(mut ctx))?
+            .Some(Entry { key: "container", label: "Container", icon: module_icon("container"), value: v })
+        }
+        "custom" => {
+            if ctx.custom_value.is_empty() {
+                .None
+            } else {
+                let lbl = if ctx.custom_label.is_empty() { "Custom" } else { ctx.custom_label.clone() }
+                .Some(Entry { key: "custom", label: lbl, icon: module_icon("custom"), value: ctx.custom_value.clone() })
+            }
+        }
+        "break" => .Some(Entry { key: "break", label: "", icon: "", value: "" })
+        "divider" | "separator" => .Some(Entry { key: "divider", label: "", icon: "", value: "" })
+        _ => .None
+    }
+}
+
+priv fn first_nonempty_line(s: str) -> Option<str> {
+    for line in s.lines() {
+        let t = line.trim()
+        if !t.is_empty() { return .Some(t) }
+    }
+    .None
+}
+
+priv fn apply_module_spec(spec: ModuleSpec, mut ctx: CollectCtx) -> Option<Entry> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let key = std.text.ascii_lower_str(spec.name.trim())
+    if key.is_empty() { return .None }
+    let base: Option<Entry> = match key {
+        "custom" | "text" => {
+            let val = if !spec.value.is_empty() { spec.value.clone() } else { ctx.custom_value.clone() }
+            if val.is_empty() {
+                .None
+            } else {
+                let lbl = if !spec.label.is_empty() { spec.label.clone() } else if !ctx.custom_label.is_empty() { ctx.custom_label.clone() } else { "Custom" }
+                .Some(Entry { key: "custom", label: lbl, icon: module_icon("custom"), value: val })
+            }
+        }
+        "command" | "cmd" => {
+            if spec.command.trim().is_empty() {
+                .None
+            } else {
+                let tag = "cmd:${spec.command}"
+                let out = get_prefetched_or_run(ctx.prefetched_cmds, tag, ["sh", "-c", spec.command.clone()], 500)?
+                let val = first_nonempty_line(out)?
+                let lbl = if !spec.label.is_empty() { spec.label.clone() } else { "Custom" }
+                .Some(Entry { key: "command", label: lbl, icon: module_icon("custom"), value: val })
+            }
+        }
+        "divider" | "separator" => {
+            return .Some(Entry {
+                key: "divider"
+                label: ""
+                icon: ""
+                value: spec.value.clone()
+                color: spec.color.clone()
+            })
+        }
+        "break" => return .Some(Entry { key: "break", label: "", icon: "", value: "" })
+        "disk" if !spec.path.trim().is_empty() => {
+            let mp = spec.path.trim()
+            let v = detect_disk(mp)?
+            .Some(format_disk_entry(mp, v))
+        }
+        "gpu" if !spec.gpu_type.trim().is_empty() => {
+            let v = get_gpu_entry(mut ctx, spec.gpu_type)?
+            .Some(Entry { key: "gpu", label: "GPU", icon: module_icon("gpu"), value: v })
+        }
+        _ => collect_one(key, mut ctx)
+    }
+    let e = base?
+    if !spec.label.is_empty() {
+        if spec.label == "-" {
+            e.hide_label = true
+        } else {
+            e.label = spec.label.clone()
+        }
+    }
+    if ctx.icon_style != "nerd" && !e.icon.is_empty() {
+        e.icon = module_icon_styled(e.key, ctx.icon_style)
+    }
+    if !spec.icon.is_empty() {
+        e.icon = if spec.icon == "-" { "" } else { spec.icon.clone() }
+    }
+    if !spec.format.is_empty() {
+        e.value = apply_smart_format(spec.format, FormatCtx { value: e.value.clone(), label: e.label.clone(), key: e.key.clone() }, true)
+    }
+    if !spec.color.is_empty() { e.color = spec.color.clone() }
+    if !spec.value_color.is_empty() { e.value_color = spec.value_color.clone() }
+    if spec.bar.is_some() { e.bar_override = spec.bar }
+    if spec.bar_width > 0 { e.bar_width = spec.bar_width }
+    if !spec.bar_style.is_empty() { e.bar_style = spec.bar_style.clone() }
+    .Some(e)
+}
+
+priv fn specs_from_names(names: Vec<str>) -> Vec<ModuleSpec> {
+    let out: Vec<ModuleSpec> = []
+    for n in names { out.push(ModuleSpec { name: n.clone() }) }
+    out
+}
+
+priv fn prefetch_subprocesses(specs: Vec<ModuleSpec>, mut ctx: CollectCtx, bench: bool) -> Option<BenchRow> needs { std.sys.Fs, SysInfoFfi } {
+    let jobs: Vec<(str, Vec<str>)> = []
+    let queued: Set<str> = Set.new()
+    for sp in specs {
+        let key = std.text.ascii_lower_str(sp.name.trim())
+        match key {
+            "sound" if !queued.contains("sound") => {
+                queued.insert("sound")
+                jobs.push(("sound", ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]))
+            }
+            "media" if !queued.contains("media") => {
+                queued.insert("media")
+                jobs.push(("media", ["playerctl", "metadata", "--format", "{{artist}} - {{title}}"]))
+            }
+            "bluetooth" if !queued.contains("bluetooth") => {
+                queued.insert("bluetooth")
+                jobs.push(("bluetooth", ["bluetoothctl", "devices", "Connected"]))
+            }
+            "wifi" if !queued.contains("wifi") => {
+                queued.insert("wifi")
+                let pref = ctx_route_iface(mut ctx)
+                let ifaces = ctx_net_ifaces(mut ctx)
+                if find_wireless_iface_from(pref, ifaces) is .Some(w) {
+                    jobs.push(("wifi", ["iw", "dev", w, "link"]))
+                }
+            }
+            "packages" if !queued.contains("rpm") && !(ctx.cache.valid && !ctx.cache.packages.is_empty()) => {
+                if has_rpm_db() {
+                    queued.insert("rpm")
+                    jobs.push(("rpm", ["rpm", "-qa", "--nodigest", "--nosignature"]))
+                }
+            }
+            "vulkan" if !queued.contains("vulkan") && !(ctx.cache.valid && !ctx.cache.vulkan.is_empty()) => {
+                queued.insert("vulkan")
+                jobs.push(("vulkan", ["vulkaninfo", "--summary"]))
+            }
+            "command" | "cmd" if !sp.command.trim().is_empty() => {
+                let tag = "cmd:${sp.command}"
+                if !queued.contains(tag) {
+                    queued.insert(tag.clone())
+                    jobs.push((tag, ["sh", "-c", sp.command.clone()]))
+                }
+            }
+            _ => ()
+        }
+    }
+    if jobs.len() < 2 { return .None }
+    let t0 = if bench { std.perf.now_ns() } else { 0 }
+    ctx.prefetched_cmds = run_cmds_parallel(jobs, 750)
+    if bench {
+        let t1 = std.perf.now_ns()
+        let dt = if t1 > t0 { (t1 - t0) / 1000 } else { 0 }
+        .Some(BenchRow { key: "parallel_prefetch", micros: dt })
+    } else {
+        .None
+    }
+}
+
+priv fn collect_all_specs(specs: Vec<ModuleSpec>, mut ctx: CollectCtx, bench: bool) -> (Vec<Entry>, Vec<BenchRow>) needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let entries: Vec<Entry> = []
+    let timings: Vec<BenchRow> = []
+    if prefetch_subprocesses(specs, mut ctx, bench) is .Some(prow) {
+        timings.push(prow)
+    }
+    for sp in specs {
+        let t0 = if bench { std.perf.now_ns() } else { 0 }
+        let res = apply_module_spec(sp, mut ctx)
+        let dt_us = if bench {
+            let t1 = std.perf.now_ns()
+            if t1 > t0 { (t1 - t0) / 1000 } else { 0 }
+        } else {
+            0
+        }
+        if bench {
+            timings.push(BenchRow { key: sp.name.clone(), micros: dt_us })
+        }
+        if res is .Some(entry) {
+            entries.push(entry)
+        }
+    }
+    (entries, timings)
+}
+
+priv fn format_benchmark(timings: Vec<BenchRow>) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let total: u64 = 0
+    for row in timings {
+        out.push_str("${row.key}: ${row.micros} us\n")
+        total += row.micros
+    }
+    out.push_str("total: ${total} us\n")
+    out.to_str() ?? ""
+}
+
+priv fn write_out_exit(s: str) -> u8 needs { std.sys.Stdio } {
+    match try std.sys.Stdio.write_out_or_broken_pipe(s) {
+        .Ok(_) => 0
+        .Err(_) => 1
+    }
+}
+
+priv fn make_card_opts(cfg: Config, use_color: bool, max_width: u64) -> CardOptions {
+    CardOptions {
+        use_color
+        use_icons: cfg.icons
+        icon_only: cfg.icon_only
+        header_style: cfg.header_style.clone()
+        separator: cfg.separator.clone()
+        show_palette: cfg.palette
+        palette_block: cfg.palette_block
+        palette_symbol: cfg.palette_symbol.clone()
+        palette_rows: cfg.palette_rows
+        palette_position: cfg.palette_position.clone()
+        palette_style: cfg.palette_style.clone()
+        use_border: cfg.border
+        border_style: cfg.border_style.clone()
+        border_color: cfg.border_color.clone()
+        border_title: cfg.border_title.clone()
+        show_bars: cfg.bars
+        bar_width: cfg.bar_width
+        bar_style: cfg.bar_style.clone()
+        threshold_colors: cfg.threshold_colors
+        max_width
+    }
+}
+
+priv fn query_term_size(cfg_max_width: u64, is_tty: bool) -> (u64, u64) needs { std.sys.Env, SysInfoFfi } {
+    let ws: [u64; 2] = [0, 0]
+    let (det_cols, det_rows): (u64, u64) = if is_tty && SysInfoFfi.winsize(mut ws) == 0 && ws[0] > 0 {
+        (ws[0], ws[1])
+    } else {
+        let ec = match env_opt("COLUMNS") {
+            .Some(s) => parse_u64_prefix(s) ?? 0
+            .None => 0
+        }
+        let er = match env_opt("LINES") {
+            .Some(s) => parse_u64_prefix(s) ?? 0
+            .None => 0
+        }
+        (ec, er)
+    }
+    let cols = if cfg_max_width > 0 { cfg_max_width } else { det_cols }
+    (cols, det_rows)
+}
+
+priv fn is_dir_path(path: str) -> bool needs { std.sys.Fs } {
+    (try std.sys.Fs.list(path)).is_ok()
+}
+
+priv fn resolve_image_target(cfg: Config, prefer_tty: bool) -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let raw = cfg.image.trim()
+    if !raw.is_empty() {
+        let exp = expand_tilde(raw)
+        if is_dir_path(exp) {
+            return pick_random_image(exp, cfg.keep_logo, prefer_tty)
+        }
+        return .Some(exp)
+    }
+    if cfg.random_image {
+        return pick_random_image(cfg.image_dir, cfg.keep_logo, prefer_tty)
+    }
+    .None
+}
+
+priv fn run_doctor(cfg: Config, cfg_path: Option<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let is_tty = std.sys.Stdio.is_tty(1)
+    let ws: [u64; 2] = [0, 0]
+    let ws_s = if SysInfoFfi.winsize(mut ws) == 0 { "${ws[0]}x${ws[1]}" } else { "unavailable" }
+    let cs = cell_size_px_with_ratio(cfg.font_ratio, is_tty)
+    let term = env_opt("TERM") ?? "unset"
+    let term_prog = env_opt("TERM_PROGRAM") ?? "unset"
+    let proto = detect_proto_name(cfg.protocol, is_tty)
+    let mux = mux_name(detect_mux_env())
+    let mosh = is_mosh_env()
+    let tc = get_term_caps(is_tty, true)
+    let tmux_hint = if mux == "tmux" { " (hint: set -g allow-passthrough all)" } else { "" }
+    let cp = cfg_path ?? "none"
+    let cdir = cache_dir_path() ?? "unavailable"
+    let idir = expand_tilde(cfg.image_dir)
+    let img_count = list_image_files(idir).len()
+    let fc_path = fast_cache_file_path() ?? "unavailable"
+    let fc_exists = path_exists(fc_path)
+    let xt_s = if tc.xtversion.is_empty() { "n/a" } else { tc.xtversion }
+    let out = """
+BloodFetch ${VERSION} doctor
+tty              : ${is_tty}
+winsize          : ${ws_s}
+cell_size_px     : ${cs.0}x${cs.1}
+TERM             : ${term}
+TERM_PROGRAM     : ${term_prog}
+mux              : ${mux}${tmux_hint}
+mosh             : ${mosh}
+probe_active     : ${tc.probed} (xtversion: ${xt_s})
+probe_cell_px    : ${tc.cell_w}x${tc.cell_h}
+probe_sixel_da1  : ${tc.sixel_da1}
+probe_kitty_ok   : ${tc.kitty_ok}
+octant_ready     : ${tc.octant_ready}
+graphics_proto   : ${proto} (config: ${cfg.protocol}, symbols: ${cfg.symbols}, dither: ${cfg.dither})
+kitty_transport  : ${cfg.kitty_transport}
+logo_cache       : ${cfg.logo_cache}
+config_path      : ${cp} (exists: ${path_exists(cp)})
+cache_dir        : ${cdir}
+fast_cache       : ${fc_path} (enabled: ${cfg.cache}, exists: ${fc_exists})
+image_dir        : ${idir} (${img_count} images)
+theme            : ${cfg.theme}
+
+"""
+    write_out_exit(out)
+}
+
+priv fn run_clean_cache() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(cd) = cache_dir_path() else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot resolve cache directory")
+        return 1
+    }
+    if path_exists(cd) {
+        let _w1 = try std.sys.write_text(std.path.join(cd, "recent_images"), "")
+        let _w2 = try std.sys.write_text(std.path.join(cd, "last_logo"), "")
+        let _w3 = try std.sys.write_text(std.path.join(cd, "fast.cache"), "")
+        let _w4 = try std.sys.write_text(std.path.join(cd, "cpu_stat"), "")
+        let _w5 = try std.sys.write_text(std.path.join(cd, "term_probe"), "")
+        let md = std.path.join(cd, "media")
+        if (try std.sys.Fs.list(md)).ok() is .Some(entries) {
+            for e in entries {
+                if e.name.ends_with(".cache") {
+                    let _wm = try std.sys.write_text(std.path.join(md, e.name), "")
+                }
+            }
+        }
+        let vd = std.path.join(cd, "video")
+        if (try std.sys.Fs.list(vd)).ok() is .Some(entries) {
+            for e in entries {
+                if e.name.ends_with(".vcache") {
+                    let _wv = try std.sys.write_text(std.path.join(vd, e.name), "")
+                }
+            }
+        }
+        let td = std.path.join(cd, "tty")
+        if (try std.sys.Fs.list(td)).ok() is .Some(entries) {
+            for e in entries {
+                let _wt = try std.sys.write_text(std.path.join(td, e.name), "")
+            }
+        }
+    }
+    write_out_exit("cleared cache in ${cd}\n")
+}
+
+priv fn run_generate_config(force: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(root) = std.sys.config_dir() else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot resolve config directory")
+        return 1
+    }
+    let dir = std.path.join(root, "bloodfetch")
+    ensure_dir_chain(dir)
+    let path = std.path.join(dir, "config")
+    if !force && path_exists(path) {
+        std.sys.Stdio.eprintln("bloodfetch: config already exists at ${path} (pass --force to overwrite)")
+        return 1
+    }
+    match try std.sys.write_text(path, default_config_text()) {
+        .Ok(_) => write_out_exit("wrote default config to ${path}\n")
+        .Err(_) => {
+            std.sys.Stdio.eprintln("bloodfetch: failed to write ${path}")
+            1
+        }
+    }
+}
+
+priv fn render_single_frame(cfg: Config, logo: Logo, logo_id: str, specs: Vec<ModuleSpec>, header: Option<str>, term_cols: u64, use_color: bool, mut cache: FastCache, save_cache: bool) -> Result<str, str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let ctx = CollectCtx {
+        disk_path: cfg.disk_path.clone()
+        custom_label: cfg.custom_label.clone()
+        custom_value: cfg.custom_value.clone()
+        icon_style: resolve_icon_style(cfg.icon_style)
+        cache: cache.clone()
+    }
+    let (entries, _) = collect_all_specs(specs, mut ctx, false)
+    if save_cache && ctx.cache.dirty {
+        save_fast_cache(ctx.cache, cfg.cache)
+    }
+    ctx.cache.dirty = false
+    cache = ctx.cache
+    let color_ov: Option<str> = if cfg.color.trim().is_empty() { .None } else { .Some(cfg.color.clone()) }
+    let base_accent = match color_ov {
+        .Some(c) => resolve_color(c)
+        .None => logo.color.clone()
+    }
+    let theme = get_theme(cfg.theme, base_accent)
+    let want_banner = !cfg.no_logo && cfg.ascii.trim().is_empty() && cfg.banner != "off"
+    let grad_stops = if use_color && !cfg.gradient.trim().is_empty() { parse_gradient_stops(cfg.gradient) } else { [] }
+
+    let avail_cols = calc_content_cols(term_cols, cfg.padding, cfg.center)
+    let raw = if want_banner && grad_stops.len() < 2 {
+        let use_blood_tint = theme.name == "blood" && color_ov.is_none() && logo.name != "blood"
+        let full_l = if use_blood_tint { tint_logo_blood(logo) } else { logo }
+        let small_logo: Option<Logo> = match small_logo_name(logo_id) {
+            .Some(sn) => {
+                let sl = get_logo(sn)
+                .Some(if use_blood_tint { tint_logo_blood(sl) } else { sl })
+            }
+            .None => .None
+        }
+        compose_responsive_fetch(
+            full_l, small_logo, header, entries, theme,
+            make_card_opts(cfg, use_color, avail_cols), color_ov, avail_cols, cfg.logo_position,
+        )
+    } else {
+        let (base_logo_lines, logo_w): (Vec<str>, u64) = if cfg.no_logo {
+            ([], 0)
+        } else if !cfg.ascii.trim().is_empty() {
+            let apath = expand_tilde(cfg.ascii.trim())
+            let .Some(raw_lines) = load_ascii_file(apath) else {
+                return .Err("cannot load ascii file '${apath}'")
+            }
+            render_ascii_frame(raw_lines, base_accent, use_color)
+        } else {
+            render_logo_lines(logo, use_color, color_ov)
+        }
+        let logo_lines = if grad_stops.len() >= 2 && !base_logo_lines.is_empty() {
+            apply_gradient_lines(base_logo_lines, grad_stops, cfg.gradient_dir)
+        } else {
+            base_logo_lines
+        }
+        let lp = std.text.ascii_lower_str(cfg.logo_position.trim())
+        let eff_pos = if (lp == "left" || lp == "right") && avail_cols > 0 && logo_w > 0 && logo_w + 3 + 30 > avail_cols {
+            "top"
+        } else {
+            cfg.logo_position.clone()
+        }
+        let is_stacked = eff_pos == "top" || eff_pos == "bottom" || eff_pos == "none" || eff_pos == "hidden"
+        let card_max: u64 = if avail_cols == 0 {
+            0
+        } else if logo_lines.is_empty() || is_stacked {
+            avail_cols
+        } else if avail_cols > logo_w + 3 {
+            avail_cols - logo_w - 3
+        } else {
+            avail_cols
+        }
+        let card_lines = render_card_lines(header, entries, theme, make_card_opts(cfg, use_color, card_max))
+        let rendered = compose_with_position(logo_lines, logo_w, card_lines, 3, eff_pos)
+        clamp_output_lines(rendered, avail_cols)
+    }
+    .Ok(apply_horizontal_layout(raw, term_cols, cfg.padding, cfg.center))
+}
+
+priv fn emit_tty_guarded(s: str, is_tty: bool) -> u8 needs { std.sys.Stdio, SysInfoFfi } {
+    if !is_tty { return write_out_exit(s) }
+    SysInfoFfi.term_signals_install(0, 1)
+    defer SysInfoFfi.term_signals_restore()
+    let rc = write_out_exit(s)
+    if (SysInfoFfi.term_signals_poll() & 1) != 0 {
+        write_ctrl("\x1b[?7h")
+    }
+    rc
+}
+
+priv fn push_ring(mut ring: Vec<u64>, val: u64, max_len: u64) {
+    ring.push(val)
+    if ring.len() > max_len {
+        let next = ring.slice(ring.len() - max_len, ring.len())
+        ring = next
+    }
+}
+
+priv fn sample_live_metrics(temp_path: str, prev_cpu: (u64, u64), prev_net: (u64, u64)) -> (u64, u64, u64, u64, (u64, u64), (u64, u64)) needs { std.sys.Fs } {
+    let cur_cpu = read_proc_stat_sample() ?? prev_cpu
+    let cpu_pct = cpu_usage_pct(prev_cpu.0, prev_cpu.1, cur_cpu.0, cur_cpu.1) ?? 0
+    let mem_pct: u64 = match read_file_opt("/proc/meminfo") {
+        .Some(mi) => match parse_meminfo(mi, 0) {
+            .Some(ms) => parse_float_pair_pct(ms) ?? 0
+            .None => 0
+        }
+        .None => 0
+    }
+    let temp_c: u64 = match detect_temp_with_cache(temp_path) {
+        .Some((ts, _)) => parse_u64_prefix(ts) ?? 0
+        .None => 0
+    }
+    let rx_sum: u64 = 0
+    let tx_sum: u64 = 0
+    for nm in list_dir_names("/sys/class/net") {
+        if is_virtual_iface(nm) { continue }
+        rx_sum += parse_u64_prefix(read_trimmed_opt("/sys/class/net/${nm}/statistics/rx_bytes") ?? "") ?? 0
+        tx_sum += parse_u64_prefix(read_trimmed_opt("/sys/class/net/${nm}/statistics/tx_bytes") ?? "") ?? 0
+    }
+    let cur_net = (rx_sum, tx_sum)
+    let drx = if cur_net.0 > prev_net.0 { cur_net.0 - prev_net.0 } else { 0 }
+    let dtx = if cur_net.1 > prev_net.1 { cur_net.1 - prev_net.1 } else { 0 }
+    let net_kb = (drx + dtx) / 1024
+    (cpu_pct, mem_pct, temp_c, net_kb, cur_cpu, cur_net)
+}
+
+priv fn run_live_loop(mut cfg: Config, mut logo: Logo, mut logo_id: str, specs: Vec<ModuleSpec>, header: Option<str>, is_tty: bool, use_color: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    if !is_tty || !std.sys.Stdio.is_tty(0) {
+        std.sys.Stdio.eprintln("bloodfetch: --live requires a TTY on stdin and stdout")
+        return 1
+    }
+    let mux = detect_mux_env()
+    SysInfoFfi.term_signals_install(1, 1)
+    defer SysInfoFfi.term_signals_restore()
+    let _raw = SysInfoFfi.raw_enter()
+    defer SysInfoFfi.raw_exit()
+    write_ctrl("\x1b[?1049h\x1b[?25l")
+    let prev_kitty_id: u64 = 0
+    defer {
+        if prev_kitty_id > 0 { write_ctrl(kitty_delete_seq(prev_kitty_id, mux)) }
+        write_ctrl("\x1b[?25h\x1b[?7h\x1b[?1049l")
+    }
+
+    let live_cache = load_fast_cache(cfg.cache)
+    let first_tick = true
+    let cpu_ring: Vec<u64> = []
+    let mem_ring: Vec<u64> = []
+    let temp_ring: Vec<u64> = []
+    let net_ring: Vec<u64> = []
+    let prev_cpu: (u64, u64) = read_proc_stat_sample() ?? (0, 0)
+    let prev_net: (u64, u64) = (0, 0)
+    let live_img_path = resolve_image_target(cfg, false)
+    let logos: Vec<str> = ["blood", "cachyos", "arch", "fedora", "debian", "ubuntu", "nixos", "gentoo"]
+
+    loop () {
+        if (SysInfoFfi.term_signals_poll() & 1) != 0 { break 0 }
+        let (term_cols, term_rows) = query_term_size(cfg.max_width, is_tty)
+        let (cp, mp, tc, nk, next_cpu, next_net) = sample_live_metrics(live_cache.temp_path, prev_cpu, prev_net)
+        prev_cpu = next_cpu
+        prev_net = next_net
+        push_ring(mut cpu_ring, cp, 60)
+        push_ring(mut mem_ring, mp, 60)
+        push_ring(mut temp_ring, tc, 60)
+        push_ring(mut net_ring, nk, 60)
+
+        let dm = if use_color { rgb(148, 163, 184) } else { "" }
+        let rs = if use_color { ANSI_RESET } else { "" }
+        let sp_w = std.num.clamp(if term_cols > 32 { std.num.min(term_cols - 20, 36) } else { 14 }, 8, 36)
+        let spark_cpu = render_sparkline(cpu_ring, 100, sp_w, rgb(239, 68, 68), use_color)
+        let spark_mem = render_sparkline(mem_ring, 100, sp_w, rgb(248, 113, 113), use_color)
+        let spark_tmp = render_sparkline(temp_ring, 100, sp_w, rgb(250, 204, 21), use_color)
+        let spark_net = render_sparkline(net_ring, 0, sp_w, rgb(96, 165, 250), use_color)
+        let footer = "${dm}CPU${rs} ${spark_cpu} ${cp}%  ${dm}RAM${rs} ${spark_mem} ${mp}%\n${dm}TMP${rs} ${spark_tmp} ${tc}°C  ${dm}NET${rs} ${spark_net} ${nk} KiB/s\n${dm}[t]heme:${cfg.theme}  [l]ogo:${logo_id}  [b]order:${cfg.border}  [p]bars:${cfg.bars}  [r]efresh  [q]uit${rs}"
+
+        let frame_res: Result<(str, u64), str> = match live_img_path {
+            .Some(ip) if !is_video_filename(ip) && !cfg.no_logo => {
+                let (eff_w, eff_h, eff_pos) = plan_image_layout(
+                    cfg.image_width, std.num.min(cfg.image_height, 14), term_cols, term_rows,
+                    cfg.padding, cfg.center, cfg.logo_position, 0,
+                )
+                match prepare_image_media(ip, eff_w, eff_h, cfg.protocol, is_tty, cfg.auto_color, cfg.logo_cache, cfg.symbols, cfg.dither, cfg.font_ratio, "direct") {
+                    .Some(m) => {
+                        let ctx = CollectCtx { disk_path: cfg.disk_path.clone(), custom_label: cfg.custom_label.clone(), custom_value: cfg.custom_value.clone(), icon_style: resolve_icon_style(cfg.icon_style), cache: live_cache.clone() }
+                        let (entries, _) = collect_all_specs(specs, mut ctx, false)
+                        if first_tick && ctx.cache.dirty { save_fast_cache(ctx.cache, cfg.cache) }
+                        ctx.cache.dirty = false
+                        live_cache = ctx.cache
+                        let th = get_theme(cfg.theme, rgb(220, 38, 38))
+                        let avail = calc_content_cols(term_cols, cfg.padding, cfg.center)
+                        let card_max = if avail > m.logo_width + 3 { avail - m.logo_width - 3 } else { 1 }
+                        let cl = render_card_lines(header, entries, th, make_card_opts(cfg, use_color, card_max))
+                        let rendered = if m.direct_mode {
+                            compose_direct_media(m.prefix_esc, m.logo_lines.len(), m.logo_width, cl, 3, cfg.padding, eff_pos)
+                        } else {
+                            let body = compose_with_position(m.logo_lines, m.logo_width, cl, 3, eff_pos)
+                            "${m.prefix_esc}${apply_horizontal_layout(clamp_output_lines(body, avail), term_cols, cfg.padding, cfg.center)}"
+                        }
+                        .Ok((rendered, m.kitty_image_id))
+                    }
+                    .None => match render_single_frame(cfg, logo, logo_id, specs, header, term_cols, use_color, mut live_cache, first_tick) {
+                        .Ok(f) => .Ok((f, 0))
+                        .Err(e) => .Err(e)
+                    }
+                }
+            }
+            _ => match render_single_frame(cfg, logo, logo_id, specs, header, term_cols, use_color, mut live_cache, first_tick) {
+                .Ok(f) => .Ok((f, 0))
+                .Err(e) => .Err(e)
+            }
+        }
+        first_tick = false
+        match frame_res {
+            .Ok((frame, new_kid)) => {
+                let del_old = if prev_kitty_id > 0 { kitty_delete_seq(prev_kitty_id, mux) } else { "" }
+                prev_kitty_id = new_kid
+                write_ctrl("\x1b[?2026h\x1b[?7l${del_old}\x1b[H\x1b[2J${frame}\n${footer}\x1b[?7h\x1b[?2026l")
+            }
+            .Err(msg) => {
+                std.sys.Stdio.eprintln("bloodfetch: ${msg}")
+                break 1
+            }
+        }
+        let action: u64 = loop (step: u64 = 0) {
+            if step >= 20 { break 0 }
+            let sig = SysInfoFfi.term_signals_poll()
+            if (sig & 1) != 0 { break 1 }
+            if (sig & 2) != 0 { break 2 }
+            let key: i32 = SysInfoFfi.poll_key(50)
+            if key == -2 || key == 'q' || key == 'Q' || key == 27 || key == 3 { break 1 }
+            if key == -3 || key == 'r' || key == 'R' { break 2 }
+            if key == 't' || key == 'T' { cfg.theme = cycle_str_opt(available_theme_names(), cfg.theme, true); break 2 }
+            if key == 'b' || key == 'B' { cfg.border = !cfg.border; break 2 }
+            if key == 'p' || key == 'P' { cfg.bars = !cfg.bars; break 2 }
+            if key == 'l' || key == 'L' {
+                if cfg.random_image {
+                    live_img_path = pick_random_image(cfg.image_dir, false, false)
+                } else {
+                    logo_id = cycle_str_opt(logos, logo_id, true)
+                    logo = get_logo(logo_id)
+                }
+                break 2
+            }
+            continue(step + 1)
+        }
+        if action == 1 { break 0 }
+        continue()
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    provide { SysInfoFfi } {
+    let cli = match parse_cli(std.os.args()) {
+        .Ok(c) => c
+        .Err(msg) => {
+            std.sys.Stdio.eprintln("bloodfetch: ${msg}")
+            return 2
+        }
+    }
+
+    if cli.help { return write_out_exit(help_text()) }
+    if cli.version { return write_out_exit("BloodFetch ${VERSION}\n") }
+    if cli.list_modules { return write_out_exit("${std.text.join(all_module_names(), "\n")}\n") }
+    if cli.list_logos { return write_out_exit("${std.text.join(available_logo_names(), "\n")}\n") }
+    if cli.list_themes { return write_out_exit("${std.text.join(available_theme_names(), "\n")}\n") }
+    if cli.list_presets { return write_out_exit("${std.text.join(available_preset_names(), "\n")}\n") }
+    if cli.print_default_config { return write_out_exit(default_config_text()) }
+    if cli.generate_config { return run_generate_config(cli.force) }
+    if cli.clean_cache { return run_clean_cache() }
+    if cli.check_update { return run_check_update() }
+    if cli.completions is .Some(sh) {
+        return match render_completions(sh) {
+            .Ok(s) => write_out_exit(s)
+            .Err(msg) => { std.sys.Stdio.eprintln("bloodfetch: ${msg}"); 2 }
+        }
+    }
+    if cli.install_completions is .Some(sh) { return install_shell_completions(sh) }
+    if cli.init_shell is .Some(sh) {
+        return match render_shell_init(sh) {
+            .Ok(s) => write_out_exit(s)
+            .Err(msg) => { std.sys.Stdio.eprintln("bloodfetch: ${msg}"); 2 }
+        }
+    }
+    if cli.install_hook is .Some(sh) { return install_shell_hook(sh) }
+    if cli.uninstall_hook is .Some(sh) { return uninstall_shell_hook(sh) }
+
+    let cfg = Config {}
+    let cfg_path: Option<str> = match cli.config_path.clone() {
+        .Some(p) => .Some(p)
+        .None => default_config_path()
+    }
+    if cfg_path is .Some(p) {
+        if read_file_opt(p) is .Some(content) {
+            apply_config_text(mut cfg, content)
+        } else if cli.config_path.is_some() {
+            std.sys.Stdio.eprintln("bloodfetch: cannot read config '${p}'")
+            return 1
+        }
+    }
+    let want_json = cli.json
+    let want_waybar = cli.waybar
+    let want_bench = cli.benchmark
+    let want_all = cli.all_modules
+    let want_dump = cli.dump_config
+    let want_doctor = cli.doctor
+    let want_setup = cli.setup
+    let want_watch = cli.watch
+    let want_theme_preview = cli.theme_preview
+    let want_logo_grid = cli.logo_grid
+    let want_redraw = cli.redraw
+    let repo_target = cli.repo.clone()
+    let cli_modules = cli.modules.is_some()
+    let cli_theme = cli.theme.is_some()
+    apply_cli(mut cfg, move cli)
+    if want_redraw { cfg.clear = true }
+
+    if want_dump { return write_out_exit(dump_config_text(cfg)) }
+    if want_doctor { return run_doctor(cfg, cfg_path) }
+    let is_tty = std.sys.Stdio.is_tty(1)
+    let (term_cols, term_rows) = query_term_size(cfg.max_width, is_tty)
+    let use_color = colors_enabled(cfg.no_color)
+    if want_theme_preview { return run_theme_preview(cfg, term_cols, use_color) }
+    if want_logo_grid { return run_logo_grid(cfg, is_tty, use_color, term_cols) }
+    if want_setup { return run_setup_tui(mut cfg, cfg_path, want_watch, is_tty, use_color) }
+    if repo_target is .Some(rp) { return run_repo_fetch(rp, cfg, is_tty, use_color, term_cols) }
+
+    let specs: Vec<ModuleSpec> = if want_all {
+        specs_from_names(all_module_names())
+    } else if cli_modules {
+        specs_from_names(cfg.modules.clone())
+    } else if !cfg.module_specs.is_empty() {
+        cfg.module_specs.clone()
+    } else if !cfg.modules.is_empty() {
+        specs_from_names(cfg.modules.clone())
+    } else {
+        specs_from_names(default_module_order())
+    }
+
+    let img_target: Option<str> = if !cfg.no_logo && cfg.ascii_anim.trim().is_empty() {
+        resolve_image_target(cfg, want_redraw)
+    } else {
+        .None
+    }
+
+    let logo_id = if cfg.logo == "auto" || cfg.logo.trim().is_empty() {
+        if cfg.banner != "off" && !cfg.no_logo && cfg.ascii.trim().is_empty() && img_target.is_none() && cfg.ascii_anim.trim().is_empty() {
+            "blood"
+        } else {
+            detect_os_id_from(read_os_release_text())
+        }
+    } else {
+        cfg.logo.clone()
+    }
+    let logo = get_logo(logo_id)
+    let header = detect_user_host()
+
+    if cfg.live && !want_json && !want_waybar && !want_bench {
+        return run_live_loop(mut cfg, mut logo, mut logo_id, specs, header, is_tty, use_color)
+    }
+
+    let ctx = CollectCtx {
+        disk_path: cfg.disk_path.clone()
+        custom_label: cfg.custom_label.clone()
+        custom_value: cfg.custom_value.clone()
+        icon_style: resolve_icon_style(cfg.icon_style)
+        cache: load_fast_cache(cfg.cache && !want_bench)
+    }
+    let (entries, timings) = collect_all_specs(specs, mut ctx, want_bench)
+    if !want_bench {
+        save_fast_cache(ctx.cache, cfg.cache)
+    }
+
+    if want_bench { return write_out_exit(format_benchmark(timings)) }
+    if want_json { return write_out_exit(render_json(header, entries, logo.name)) }
+    if want_waybar { return write_out_exit(render_waybar(header, entries)) }
+
+    let clear_prefix = if cfg.clear && is_tty {
+        let pn = detect_proto_name(cfg.protocol, is_tty)
+        let del = if pn == "kitty" || pn == "kitty-direct" {
+            kitty_delete_all_seq(detect_mux_env())
+        } else {
+            ""
+        }
+        "${del}\x1b[2J\x1b[3J\x1b[H"
+    } else {
+        ""
+    }
+    let color_ov: Option<str> = if cfg.color.trim().is_empty() { .None } else { .Some(cfg.color.clone()) }
+    let base_accent = match color_ov {
+        .Some(c) => resolve_color(c)
+        .None => logo.color.clone()
+    }
+
+    // 1. Animated ASCII playback
+    if !cfg.no_logo && !cfg.ascii_anim.trim().is_empty() {
+        let anim_path = expand_tilde(cfg.ascii_anim.trim())
+        let .Some(frames) = load_ascii_anim(anim_path) else {
+            std.sys.Stdio.eprintln("bloodfetch: cannot load ascii animation '${anim_path}'")
+            return 1
+        }
+        let theme = get_theme(cfg.theme, base_accent)
+        let anim_avail = calc_content_cols(term_cols, cfg.padding, cfg.center)
+        let card_lines = render_card_lines(header, entries, theme, make_card_opts(cfg, use_color, anim_avail))
+        return play_ascii_animation(
+            frames, card_lines, base_accent, use_color,
+            cfg.fps, cfg.frames, cfg.infinite, cfg.hold, cfg.exit_on_key,
+        )
+    }
+
+    // 2. Video, Image, Animated GIF/WebP, or Random Image rendering
+    if img_target is .Some(img_path) {
+        let natural_card_w = measure_natural_card_width(header, entries, make_card_opts(cfg, false, 0))
+        if is_video_filename(img_path) {
+            let vtheme = get_theme(cfg.theme, base_accent)
+            let vavail = calc_content_cols(term_cols, cfg.padding, cfg.center)
+            let (ew, _, epos) = plan_image_layout(cfg.image_width, cfg.image_height, term_cols, term_rows, cfg.padding, cfg.center, cfg.logo_position, natural_card_w)
+            let vstacked = epos == "top" || epos == "bottom" || epos == "none" || epos == "hidden"
+            let vcard_max = if vavail == 0 { 0 } else if vstacked { vavail } else if vavail > ew + 3 { vavail - ew - 3 } else { 1 }
+            let vcard_lines = render_card_lines(header, entries, vtheme, make_card_opts(cfg, use_color, vcard_max))
+            return play_video_fetch(img_path, cfg, vcard_lines, term_cols, term_rows, is_tty)
+        }
+        let (eff_w, eff_h, eff_pos) = plan_image_layout(
+            cfg.image_width, cfg.image_height, term_cols, term_rows,
+            cfg.padding, cfg.center, cfg.logo_position, natural_card_w,
+        )
+        let .Some(media) = prepare_image_media(img_path, eff_w, eff_h, cfg.protocol, is_tty, cfg.auto_color, cfg.logo_cache, cfg.symbols, cfg.dither, cfg.font_ratio, cfg.kitty_transport) else {
+            std.sys.Stdio.eprintln("bloodfetch: cannot load image '${img_path}'")
+            return 1
+        }
+        let img_pal: Vec<(u8, u8, u8)> = if cfg.auto_color { media.image_palette.clone() } else { [] }
+        let theme = if cfg.auto_color && color_ov.is_none() && !cli_theme {
+            match theme_from_image_palette(img_pal) {
+                .Some(t) => t
+                .None => get_theme(cfg.theme, base_accent)
+            }
+        } else {
+            let accent = match color_ov {
+                .Some(_) => base_accent
+                .None => if !img_pal.is_empty() { rgb_tuple_ansi(img_pal[0]) } else { base_accent }
+            }
+            get_theme(cfg.theme, accent)
+        }
+        let avail_cols = calc_content_cols(term_cols, cfg.padding, cfg.center)
+        let is_stacked = eff_pos == "top" || eff_pos == "bottom" || eff_pos == "none" || eff_pos == "hidden"
+        let card_max: u64 = if avail_cols == 0 {
+            0
+        } else if is_stacked {
+            avail_cols
+        } else if avail_cols > media.logo_width + 3 {
+            avail_cols - media.logo_width - 3
+        } else {
+            1
+        }
+        let card_opts = make_card_opts(cfg, use_color, card_max)
+        card_opts.image_palette = img_pal
+        let card_lines = render_card_lines(header, entries, theme, card_opts)
+        if media.direct_mode {
+            let max_cw: u64 = 0
+            for cl in card_lines {
+                let w = visible_width(cl)
+                if w > max_cw { max_cw = w }
+            }
+            let total_w = media.logo_width + 3 + max_cw
+            let left_pad: u64 = if term_cols > 0 && total_w >= term_cols {
+                0
+            } else if cfg.center {
+                if term_cols > total_w { (term_cols - total_w) / 2 } else { 0 }
+            } else if cfg.padding > 0 {
+                if term_cols > 0 { std.num.min(cfg.padding, term_cols - total_w) } else { cfg.padding }
+            } else {
+                0
+            }
+            let vbody = apply_vertical_center(
+                compose_direct_media(media.prefix_esc, media.logo_lines.len(), media.logo_width, card_lines, 3, left_pad, eff_pos),
+                term_rows, cfg.vcenter,
+            )
+            return emit_tty_guarded(wrap_sync_tty(wrap_nowrap_tty("${clear_prefix}${vbody}", is_tty), is_tty), is_tty)
+        }
+        let body = compose_with_position(media.logo_lines, media.logo_width, card_lines, 3, eff_pos)
+        let clamped = clamp_output_lines(body, avail_cols)
+        let laid = apply_horizontal_layout(clamped, term_cols, cfg.padding, cfg.center)
+        let vlaid = apply_vertical_center(laid, term_rows, cfg.vcenter)
+        return emit_tty_guarded(wrap_sync_tty(wrap_nowrap_tty("${clear_prefix}${media.prefix_esc}${vlaid}", is_tty), is_tty), is_tty)
+    }
+
+    let oneshot_cache = load_fast_cache(cfg.cache && !want_bench)
+    match render_single_frame(cfg, logo, logo_id, specs, header, term_cols, use_color, mut oneshot_cache, true) {
+        .Ok(frame) => {
+            let vframe = apply_vertical_center(frame, term_rows, cfg.vcenter)
+            emit_tty_guarded(wrap_sync_tty(wrap_nowrap_tty("${clear_prefix}${vframe}", is_tty), is_tty), is_tty)
+        }
+        .Err(msg) => {
+            std.sys.Stdio.eprintln("bloodfetch: ${msg}")
+            1
+        }
+    }
+    }
+}

@@ -1,0 +1,125 @@
+namespace bloodfetch
+
+test "fast cache and cpu_stat round-trip validation" {
+    let gpus: Vec<PciGpu> = [
+        PciGpu { slot: "/sys/bus/pci/devices/0000:01:00.0", base_label: "Test GPU [Discrete]", label: "Test GPU [Discrete]", is_discrete: true },
+    ]
+    let raw_g = encode_pci_gpus(gpus)
+    let dec = decode_pci_gpus(raw_g)
+    assert dec.len() == 1 && dec[0].is_discrete && dec[0].base_label == "Test GPU [Discrete]"
+
+    let fc = FastCache {
+        ts: 1000
+        kernel_fp: "Linux 6.12"
+        pkg_mtime: 55
+        drm_fp: "card1-eDP-1=connected"
+        os: "Test OS\nLine2"
+        host: "Test Host"
+        cpu: "Test CPU"
+        packages: "100 (pacman)"
+        pci_gpus_raw: raw_g
+        temp_path: "/sys/class/hwmon/hwmon5/temp1_input"
+    }
+    let ser = serialize_fast_cache(fc)
+    assert ser.contains("v=3") && ser.contains("os=Test OS Line2")
+    let parsed_ok = parse_fast_cache(ser, 1100, "Linux 6.12", 55, "card1-eDP-1=connected")
+    assert parsed_ok.valid && parsed_ok.temp_path == "/sys/class/hwmon/hwmon5/temp1_input"
+    assert !parse_fast_cache(ser, 1400, "Linux 6.12", 55, "card1-eDP-1=connected").valid
+    assert !parse_fast_cache(ser, 1100, "Linux 6.13", 55, "card1-eDP-1=connected").valid
+    assert !parse_fast_cache(ser, 1100, "Linux 6.12", 56, "card1-eDP-1=connected").valid
+    assert !parse_fast_cache(ser, 1100, "Linux 6.12", 55, "card1-HDMI-A-1=connected").valid
+
+    let cs = serialize_cpu_stat(12345, 6789, 1700000000)
+    assert parse_cpu_stat(cs) == .Some((12345, 6789, 1700000000))
+    assert parse_cpu_stat("bad") == .None
+}
+
+test "shell completions, cross-shell init, hook stripping, semver, fuzzy, and diff" {
+    assert fuzzy_match_score("thm", "theme") is .Some(_)
+    assert fuzzy_match_score("zzz", "theme") is .None
+    let diff = format_config_diff("theme = blood\nborder = false\n", "theme = dracula\nborder = false\n")
+    assert diff.len() == 2 && diff[0].starts_with("- ") && diff[1].starts_with("+ ")
+
+    assert render_completions("fish") is .Ok(fc) && fc.contains("complete -c bloodfetch") && fc.contains("-l check-update")
+    assert render_completions("bash") is .Ok(bc) && bc.contains("--install-completions")
+    assert render_completions("zsh") is .Ok(zc) && zc.contains("--header-style")
+
+    assert render_shell_init("fish") is .Ok(fi)
+        && fi.contains("__bf_on_winch")
+        && fi.contains("fish_preexec")
+        && fi.contains("bloodfetch --redraw")
+        && fi.contains("force-repaint")
+    assert render_shell_init("bash") is .Ok(bi)
+        && bi.contains("__bf_on_winch")
+        && bi.contains("bloodfetch --redraw")
+        && bi.contains("trap - DEBUG")
+    assert render_shell_init("zsh") is .Ok(zi)
+        && zi.contains("TRAPWINCH")
+        && zi.contains("bloodfetch --redraw")
+        && zi.contains("zle reset-prompt")
+    assert strip_hook_block("a\n${HOOK_START}\nbloodfetch\n${HOOK_END}\nb\n") == "a\nb\n"
+
+    assert compare_semver("1.0.0", "1.1.0") == -1
+    assert compare_semver("v1.1.0", "1.1.0") == 0
+    assert compare_semver("2.0.0", "1.9.9") == 1
+    assert compare_semver("1.1.0-rc1", "1.1.0") == 0
+}
+
+test "ffi run_cmd multiline, >64KiB drain, parallel cmds, pci batch, png encode, premultiplied resize" {
+    let sbuf: Vec<u8> = []
+    for y in 0..8 {
+        for x in 0..8 {
+            if x == 0 && y == 0 {
+                sbuf.push(0); sbuf.push(0); sbuf.push(0); sbuf.push(0)
+            } else if x < 4 {
+                sbuf.push(255); sbuf.push(0); sbuf.push(0); sbuf.push(255)
+            } else {
+                sbuf.push(0); sbuf.push(0); sbuf.push(255); sbuf.push(255)
+            }
+        }
+    }
+    let sx = encode_sixel(sbuf.view_of(), 8, 8, "ordered")
+    assert sx.starts_with("\x1bP0;1q\"1;1;8;8") && sx.contains("#") && sx.contains("$") && sx.contains("-") && sx.contains("!") && sx.ends_with("\x1b\\")
+
+    provide { std.sys.Host, SysInfoFfi } {
+        let ml = run_cmd_timeout(["sh", "-c", "printf 'line1\nline2'"], 1000)
+        assert ml == .Some("line1\nline2")
+
+        let big = run_cmd_timeout(["sh", "-c", "head -c 100000 /dev/zero | tr '\\0' 'a'"], 1500)
+        assert big is .Some(out) && out.len() == 65536
+
+        let src: Vec<u8> = [255, 0, 0, 255, 0, 0, 0, 0]
+        let up = resize_rgba_buf(src.view_of(), 2, 1, 4, 1)
+        assert up is .Some(dst) && dst[4] >= 250 && dst[5] <= 5 && dst[6] <= 5
+
+        let mix_src: Vec<u8> = Vec.filled<u8>(4 * 2 * 4, 200)
+        let mix = resize_rgba_buf(mix_src.view_of(), 4, 2, 2, 4)
+        assert mix is .Some(md) && md.len() == 2 * 4 * 4
+
+        let jobs: Vec<(str, Vec<str>)> = [
+            ("j1", ["sh", "-c", "sleep 0.05 && echo ok1"]),
+            ("j2", ["sh", "-c", "sleep 0.05 && echo ok2"]),
+            ("j3", ["sh", "-c", "sleep 0.05 && echo ok3"]),
+            ("jbad", ["false"]),
+        ]
+        let t0 = std.perf.now_ns()
+        let out = run_cmds_parallel(jobs, 1500)
+        let elapsed_ms = (std.perf.now_ns() - t0) / 1_000_000
+        assert elapsed_ms < 130
+        assert out.lookup("j1") == .Some(.Some("ok1\n"))
+        assert out.lookup("j2") == .Some(.Some("ok2\n"))
+        assert out.lookup("j3") == .Some(.Some("ok3\n"))
+        assert out.lookup("jbad") == .Some(.None)
+
+        let pbuf: Vec<u8> = Vec.filled<u8>(4 * 4 * 4, 180)
+        let png = encode_png_rgba(pbuf.view_of(), 4, 4)
+        assert png is .Some(pb) && pb.len() > 20 && pb[0] == 0x89 && pb[1] == 'P' && pb[2] == 'N' && pb[3] == 'G'
+
+        let tmp = std.r#test.TempDir.with_prefix("bf_pci_")?
+        let fake_ids = std.path.join(tmp.path(), "pci.ids")
+        let _w = try std.sys.write_text(fake_ids, "10de  NVIDIA Corporation\n\t25a2  GA107M [Test RTX 3050]\n8086  Intel Corporation\n\t9a60  TigerLake [Test UHD]\n")
+        let names = pci_lookup_batch_paths(fake_ids, [("10de", "25a2"), ("8086", "9a60"), ("ffff", "0000")])
+        let _c = try std.r#test.TempDir.close(move tmp)
+        assert names == .Some(["NVIDIA Test RTX 3050", "Intel Test UHD", ""])
+    }
+}

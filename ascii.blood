@@ -1,0 +1,237 @@
+namespace bloodfetch
+
+/// Returns true if `line` is a frame delimiter in multi-frame ASCII files.
+priv fn is_ascii_frame_delim(line: str) -> bool {
+    let t = line.trim()
+    if line.contains("\x0c") && t.is_empty() { return true }
+    t == "===" || t == "---" || t == "[frame]" || t == "===FRAME===" || t == "---FRAME---"
+}
+
+/// Parses multi-frame ASCII animation content separated by `\x0c` or markers.
+priv fn parse_ascii_frames(content: str) -> Vec<Vec<str>> {
+    if content.trim().is_empty() { return [] }
+    if content.contains("\x0c") {
+        let frames: Vec<Vec<str>> = []
+        for part in content.split("\x0c") {
+            let ls = part.lines()
+            if !ls.is_empty() { frames.push(ls) }
+        }
+        if !frames.is_empty() { return frames }
+    }
+    let frames: Vec<Vec<str>> = []
+    let cur: Vec<str> = []
+    for line in content.lines() {
+        if is_ascii_frame_delim(line) {
+            if !cur.is_empty() {
+                frames.push(cur)
+                cur = []
+            }
+        } else {
+            cur.push(line.clone())
+        }
+    }
+    if !cur.is_empty() { frames.push(cur) }
+    frames
+}
+
+/// Natural numeric-aware filename comparison (`frame_2.txt` < `frame_10.txt`).
+priv fn cmp_natural(a: str, b: str) -> Ordering {
+    let al = std.text.ascii_lower_str(a)
+    let bl = std.text.ascii_lower_str(b)
+    let ab: [u8] = al
+    let bb: [u8] = bl
+    loop (ia: u64 = 0, ib: u64 = 0) {
+        if ia >= ab.len() && ib >= bb.len() { break .Equal }
+        if ia >= ab.len() { break .Less }
+        if ib >= bb.len() { break .Greater }
+        let ca = ab[ia]
+        let cb = bb[ib]
+        let da = ca >= '0' && ca <= '9'
+        let db = cb >= '0' && cb <= '9'
+        if da && db {
+            let ea = loop (j: u64 = ia) {
+                if j >= ab.len() { break j }
+                let c = ab[j]
+                if c >= '0' && c <= '9' { continue(j + 1) } else { break j }
+            }
+            let eb = loop (j: u64 = ib) {
+                if j >= bb.len() { break j }
+                let c = bb[j]
+                if c >= '0' && c <= '9' { continue(j + 1) } else { break j }
+            }
+            let na_v: view str = al[ia..ea]
+            let nb_v: view str = bl[ib..eb]
+            let na = parse_u64_prefix(na_v.to_owned()) ?? 0
+            let nb = parse_u64_prefix(nb_v.to_owned()) ?? 0
+            if na < nb { break .Less }
+            if na > nb { break .Greater }
+            continue(ea, eb)
+        }
+        if ca < cb { break .Less }
+        if ca > cb { break .Greater }
+        continue(ia + 1, ib + 1)
+    }
+}
+
+/// Replaces Neofetch-style `$1..$N` and `${c1}..${cN}` color tokens.
+priv fn apply_ascii_colors(line: str, colors: Vec<str>, use_color: bool) -> str {
+    let bytes: [u8] = line
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 24)
+    if use_color && !colors.is_empty() { out.push_str(colors[0]) }
+    loop (i: u64 = 0) {
+        if i >= bytes.len() { break () }
+        let b = bytes[i]
+        if b == '$' && i + 1 < bytes.len() {
+            if bytes[i + 1] == '{' && i + 3 < bytes.len() && bytes[i + 2] == 'c' {
+                let end_pos = loop (j: u64 = i + 3) {
+                    if j >= bytes.len() { break 0 }
+                    let c = bytes[j]
+                    if c == '}' { break j }
+                    if c < '0' || c > '9' { break 0 }
+                    continue(j + 1)
+                }
+                if end_pos > i + 3 {
+                    let dv: view str = line[(i + 3)..end_pos]
+                    if parse_u64_prefix(dv.to_owned()) is .Some(n) && n >= 1 && n <= colors.len() {
+                        if use_color { out.push_str(colors[n - 1]) }
+                        continue(end_pos + 1)
+                    }
+                }
+            }
+            let c1 = bytes[i + 1]
+            if c1 >= '1' && c1 <= '9' {
+                let end_pos = loop (j: u64 = i + 1) {
+                    if j >= bytes.len() { break j }
+                    let c = bytes[j]
+                    if c >= '0' && c <= '9' { continue(j + 1) } else { break j }
+                }
+                let dv: view str = line[(i + 1)..end_pos]
+                if parse_u64_prefix(dv.to_owned()) is .Some(n) && n >= 1 && n <= colors.len() {
+                    if use_color { out.push_str(colors[n - 1]) }
+                    continue(end_pos)
+                }
+            }
+        }
+        out.push_byte(b)
+        continue(i + 1)
+    }
+    if use_color { out.push_str(ANSI_RESET) }
+    out.to_str() ?? ""
+}
+
+/// Loads static ASCII art lines from a file.
+priv fn load_ascii_file(path: str) -> Option<Vec<str>> needs { std.sys.Fs } {
+    let lines = read_file_opt(path)?.lines()
+    if lines.is_empty() { .None } else { .Some(lines) }
+}
+
+/// Loads ASCII animation frames from a file or a directory of frame files.
+priv fn load_ascii_anim(path: str) -> Option<Vec<Vec<str>>> needs { std.sys.Fs } {
+    if (try std.sys.Fs.list(path)).ok() is .Some(entries) {
+        let names = [e.name.clone() for e in entries if e.kind is .File]
+        if names.is_empty() { return .None }
+        names.sort_by { a, b => cmp_natural(a, b) }
+        let frames: Vec<Vec<str>> = []
+        for nm in names {
+            if load_ascii_file(std.path.join(path, nm)) is .Some(ls) { frames.push(ls) }
+        }
+        return if frames.is_empty() { .None } else { .Some(frames) }
+    }
+    let frames = parse_ascii_frames(read_file_opt(path)?)
+    if frames.is_empty() { .None } else { .Some(frames) }
+}
+
+/// Colorizes one frame and returns `(lines, max_width)`.
+priv fn render_ascii_frame(raw_lines: Vec<str>, accent: str, use_color: bool) -> (Vec<str>, u64) {
+    let palette: Vec<str> = [
+        accent.clone(),
+        rgb(245, 245, 245),
+        rgb(148, 163, 184),
+        rgb(250, 204, 21),
+        rgb(74, 222, 128),
+        rgb(192, 132, 252),
+    ]
+    let out: Vec<str> = []
+    let max_w: u64 = 0
+    for l in raw_lines {
+        let r = apply_ascii_colors(l, palette, use_color)
+        let w = visible_width(r)
+        if w > max_w { max_w = w }
+        out.push(r)
+    }
+    (out, max_w)
+}
+
+priv fn write_ctrl(s: str) needs { std.sys.Stdio } {
+    match try std.sys.Stdio.write_out_or_broken_pipe(s) {
+        .Ok(_) => ()
+        .Err(_) => ()
+    }
+}
+
+/// Plays ASCII animation frames side-by-side with `card_lines` inside a terminal.
+priv fn play_ascii_animation(
+    frames: Vec<Vec<str>>,
+    card_lines: Vec<str>,
+    accent: str,
+    use_color: bool,
+    fps: u64,
+    max_frames: u64,
+    infinite: bool,
+    hold: bool,
+    exit_on_key: bool,
+) -> u8 needs { std.sys.Stdio, SysInfoFfi } {
+    if frames.is_empty() { return 1 }
+    let delay_ms: u64 = if fps == 0 { 125 } else { 1000 / fps }
+    let safe_delay = std.num.max(delay_ms, 16)
+    let is_tty = std.sys.Stdio.is_tty(1)
+
+    if !is_tty {
+        if frames.get_view(0) is .Some(raw) {
+            let (fl, fw) = render_ascii_frame(raw.clone(), accent, use_color)
+            return write_out_exit(compose_side_by_side(fl, fw, card_lines, 3))
+        }
+        return 1
+    }
+
+    let raw_in = std.sys.Stdio.is_tty(0)
+    SysInfoFfi.term_signals_install(1, 0)
+    defer SysInfoFfi.term_signals_restore()
+    if raw_in { let _rc = SysInfoFfi.raw_enter() }
+    defer {
+        if raw_in { SysInfoFfi.raw_exit() }
+    }
+    write_ctrl("\x1b[?25l\x1b[2J")
+    defer write_ctrl("\x1b[?25h")
+
+    let limit: u64 = if infinite {
+        0
+    } else if max_frames > 0 {
+        max_frames
+    } else {
+        frames.len() * 3
+    }
+
+    let composed: Vec<str> = Vec.with_capacity<str>(frames.len())
+    for raw in frames {
+        let (fl, fw) = render_ascii_frame(raw, accent, use_color)
+        let frame_text = compose_side_by_side(fl, fw, card_lines, 3)
+        composed.push("\x1b[?2026h\x1b[H${frame_text}\x1b[?2026l")
+    }
+
+    loop (step: u64 = 0) {
+        if limit > 0 && step >= limit { break () }
+        if (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+        let idx = step % composed.len()
+        if composed.get_view(idx) is .Some(frame_seq) {
+            if write_out_exit(frame_seq) != 0 { break () }
+        }
+        let key = SysInfoFfi.poll_key(safe_delay)
+        if key == -2 || (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+        if key > 0 {
+            if !hold || key == 'q' || key == 'Q' || key == 3 || exit_on_key { break () }
+        }
+        continue(step + 1)
+    }
+    0
+}

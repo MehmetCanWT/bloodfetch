@@ -1,0 +1,315 @@
+namespace bloodfetch
+
+// ============================================================================
+// `--setup [--watch]` — Interactive TUI configurator with live preview,
+// fuzzy search, config diff overlay, `.bak` backup + atomic save.
+// ============================================================================
+
+/// Case-insensitive subsequence fuzzy scorer (higher = better match, `.None` = no match).
+priv fn fuzzy_match_score(query: str, target: str) -> Option<u64> {
+    let q = std.text.ascii_lower_str(query.trim())
+    let t = std.text.ascii_lower_str(target)
+    if q.is_empty() { return .Some(1) }
+    let qb: [u8] = q
+    let tb: [u8] = t
+    let score: u64 = 0
+    let qi: u64 = 0
+    let prev_hit: u64 = 0
+    let had_hit = false
+    for ti in 0..tb.len() {
+        if qi >= qb.len() { break }
+        if tb[ti] == qb[qi] {
+            score += 10
+            if ti == 0 { score += 15 }
+            if had_hit && ti == prev_hit + 1 { score += 8 }
+            prev_hit = ti
+            had_hit = true
+            qi += 1
+        }
+    }
+    if qi == qb.len() { .Some(score) } else { .None }
+}
+
+/// Computes a compact line-by-line `-`/`+` diff between saved and current config text.
+priv fn format_config_diff(old_txt: str, new_txt: str) -> Vec<str> {
+    let old_lines = old_txt.lines()
+    let new_lines = new_txt.lines()
+    let max_n = std.num.max(old_lines.len(), new_lines.len())
+    let out: Vec<str> = []
+    for i in 0..max_n {
+        let ol = if i < old_lines.len() { old_lines[i] } else { "" }
+        let nl = if i < new_lines.len() { new_lines[i] } else { "" }
+        if ol != nl {
+            if !ol.is_empty() { out.push("- ${ol}") }
+            if !nl.is_empty() { out.push("+ ${nl}") }
+        }
+    }
+    if out.is_empty() { out.push("(no changes)") }
+    out
+}
+
+priv fn cycle_str_opt(list: Vec<str>, cur: str, forward: bool) -> str {
+    if list.is_empty() { return cur.clone() }
+    let idx: u64 = 0
+    for i in 0..list.len() {
+        if std.text.ascii_lower_str(list[i]) == std.text.ascii_lower_str(cur) {
+            idx = i
+            break
+        }
+    }
+    let next = if forward {
+        (idx + 1) % list.len()
+    } else if idx == 0 {
+        list.len() - 1
+    } else {
+        idx - 1
+    }
+    list[next].clone()
+}
+
+priv fn setup_item_names() -> Vec<str> {
+    [
+        "theme", "logo", "logo_position", "protocol", "symbols", "dither",
+        "gradient", "border", "border_style", "center", "padding", "icons",
+        "palette", "bars", "threshold_colors", "auto_color",
+    ]
+}
+
+priv fn setup_item_value(cfg: Config, idx: u64) -> str {
+    match idx {
+        0 => cfg.theme.clone()
+        1 => cfg.logo.clone()
+        2 => cfg.logo_position.clone()
+        3 => cfg.protocol.clone()
+        4 => cfg.symbols.clone()
+        5 => cfg.dither.clone()
+        6 => if cfg.gradient.is_empty() { "off" } else { cfg.gradient.clone() }
+        7 => "${cfg.border}"
+        8 => cfg.border_style.clone()
+        9 => "${cfg.center}"
+        10 => "${cfg.padding}"
+        11 => "${cfg.icons}"
+        12 => "${cfg.palette}"
+        13 => "${cfg.bars}"
+        14 => "${cfg.threshold_colors}"
+        15 => "${cfg.auto_color}"
+        _ => ""
+    }
+}
+
+priv fn setup_step_item(mut cfg: Config, idx: u64, forward: bool) {
+    let grads: Vec<str> = ["", "#ff4e5c,#dc2626,#fff5f5", "#ef4444,#f59e0b", "#06b6d4,#8b5cf6", "#22c55e,#eab308"]
+    match idx {
+        0 => cfg.theme = cycle_str_opt(available_theme_names(), cfg.theme, forward)
+        1 => {
+            let logos: Vec<str> = ["auto", "blood", "cachyos", "arch", "fedora", "debian", "ubuntu", "nixos", "gentoo"]
+            cfg.logo = cycle_str_opt(logos, cfg.logo, forward)
+        }
+        2 => cfg.logo_position = cycle_str_opt(["left", "right", "top", "bottom", "none"], cfg.logo_position, forward)
+        3 => cfg.protocol = cycle_str_opt(["auto", "kitty", "kitty-direct", "sixel", "iterm", "octant", "sextant", "braille", "halfblock", "ascii"], cfg.protocol, forward)
+        4 => cfg.symbols = cycle_str_opt(["auto", "half", "sextant", "octant", "braille", "ascii"], cfg.symbols, forward)
+        5 => cfg.dither = cycle_str_opt(["none", "ordered", "diffusion"], cfg.dither, forward)
+        6 => cfg.gradient = cycle_str_opt(grads, cfg.gradient, forward)
+        7 => cfg.border = !cfg.border
+        8 => cfg.border_style = cycle_str_opt(["rounded", "single", "heavy", "double", "dashed", "brackets", "block", "ascii"], cfg.border_style, forward)
+        9 => cfg.center = !cfg.center
+        10 => {
+            cfg.padding = if forward {
+                if cfg.padding >= 6 { 0 } else { cfg.padding + 1 }
+            } else if cfg.padding == 0 {
+                6
+            } else {
+                cfg.padding - 1
+            }
+        }
+        11 => cfg.icons = !cfg.icons
+        12 => cfg.palette = !cfg.palette
+        13 => cfg.bars = !cfg.bars
+        14 => cfg.threshold_colors = !cfg.threshold_colors
+        15 => cfg.auto_color = !cfg.auto_color
+        _ => ()
+    }
+}
+
+priv fn save_setup_config(cfg: Config, target_path: str) -> str needs { std.sys.Fs } {
+    if (try std.path.parent(target_path)).ok() is .Some(dir) {
+        ensure_dir_chain(dir)
+    }
+    if read_file_opt(target_path) is .Some(old_txt) {
+        write_text_atomic("${target_path}.bak", old_txt)
+    }
+    write_text_atomic(target_path, dump_config_text(cfg))
+    "Saved to ${target_path} (backup: .bak)"
+}
+
+priv fn run_setup_tui(
+    mut cfg: Config,
+    cfg_path: Option<str>,
+    watch_mode: bool,
+    is_tty: bool,
+    use_color: bool,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    if !is_tty || !std.sys.Stdio.is_tty(0) {
+        std.sys.Stdio.eprintln("bloodfetch: --setup requires a TTY on stdin and stdout")
+        return 1
+    }
+    let save_path = cfg_path ?? (default_config_path() ?? "")
+    let saved_text = if !save_path.is_empty() { read_file_opt(save_path) ?? "" } else { "" }
+    let last_mtime = if !save_path.is_empty() { stat_mtime_secs(save_path) } else { 0 }
+    let items = setup_item_names()
+    let sel: u64 = 0
+    let show_diff = false
+    let fuzzy_mode = false
+    let fuzzy_q = ""
+    let status_msg = if watch_mode { "watch mode active" } else { "ready" }
+    let live_cache = load_fast_cache(cfg.cache)
+    let header = detect_user_host()
+    let specs = if !cfg.module_specs.is_empty() {
+        cfg.module_specs.clone()
+    } else if !cfg.modules.is_empty() {
+        specs_from_names(cfg.modules)
+    } else {
+        specs_from_names(default_module_order())
+    }
+
+    SysInfoFfi.term_signals_install(1, 1)
+    defer SysInfoFfi.term_signals_restore()
+    let _raw = SysInfoFfi.raw_enter()
+    defer SysInfoFfi.raw_exit()
+    write_ctrl("\x1b[?1049h\x1b[?25l")
+    defer write_ctrl("\x1b[?25h\x1b[?7h\x1b[?1049l")
+
+    let ac = if use_color { rgb(239, 68, 68) } else { "" }
+    let dm = if use_color { rgb(148, 163, 184) } else { "" }
+    let bd = if use_color { ANSI_BOLD } else { "" }
+    let rs = if use_color { ANSI_RESET } else { "" }
+
+    loop () {
+        if (SysInfoFfi.term_signals_poll() & 1) != 0 { break 0 }
+        if watch_mode && !save_path.is_empty() {
+            let mt = stat_mtime_secs(save_path)
+            if mt > 0 && mt != last_mtime {
+                last_mtime = mt
+                if read_file_opt(save_path) is .Some(reloaded) {
+                    apply_config_text(mut cfg, reloaded)
+                    saved_text = reloaded
+                    status_msg = "reloaded from disk"
+                }
+            }
+        }
+
+        let (term_cols, term_rows) = query_term_size(cfg.max_width, is_tty)
+        let left_w: u64 = 36
+        let preview_cols: u64 = if term_cols > left_w + 4 { term_cols - left_w - 4 } else { 40 }
+
+        let left_lines: Vec<str> = [
+            "${bd}${ac}BloodFetch Setup${rs}",
+            "${dm}──────────────────────────────────${rs}",
+        ]
+        for i in 0..items.len() {
+            let nm = items[i]
+            let val = truncate_visible(setup_item_value(cfg, i), 16)
+            let marker = if i == sel { "${ac}▸${rs} " } else { "  " }
+            let nm_pad = if nm.len() < 16 { repeat_str(" ", 16 - nm.len()) } else { "" }
+            left_lines.push("${marker}${bd}${nm}${rs}${nm_pad} ${dm}:${rs} ${val}")
+        }
+        left_lines.push("")
+        if fuzzy_mode {
+            left_lines.push("${ac}Fuzzy: ${fuzzy_q}_${rs}")
+        } else {
+            left_lines.push("${dm}${truncate_visible(status_msg, 34)}${rs}")
+        }
+
+        let right_lines: Vec<str> = if show_diff {
+            let dl = format_config_diff(saved_text, dump_config_text(cfg))
+            let capped: Vec<str> = ["${bd}Config Diff${rs}", "${dm}────────────────${rs}"]
+            let n = std.num.min(dl.len(), std.num.max(term_rows, 20) - 5)
+            for k in 0..n {
+                let ln = truncate_visible(dl[k], preview_cols)
+                if dl[k].starts_with("+") && use_color {
+                    capped.push("${rgb(74, 222, 128)}${ln}${rs}")
+                } else if dl[k].starts_with("-") && use_color {
+                    capped.push("${rgb(239, 68, 68)}${ln}${rs}")
+                } else {
+                    capped.push(ln)
+                }
+            }
+            capped
+        } else {
+            let logo_id = if cfg.logo == "auto" || cfg.logo.trim().is_empty() { "blood" } else { cfg.logo.clone() }
+            let logo = get_logo(logo_id)
+            match render_single_frame(cfg, logo, logo_id, specs, header, preview_cols, use_color, mut live_cache, false) {
+                .Ok(frame) => frame.lines()
+                .Err(msg) => ["preview error: ${msg}"]
+            }
+        }
+
+        let body = compose_side_by_side(left_lines, left_w, right_lines, 3)
+        let footer = "${dm}[↑/↓ j/k] move  [←/→ Enter] change  [f] fuzzy  [d] diff  [w] save  [q] quit${rs}"
+        write_ctrl("\x1b[?2026h\x1b[?7l\x1b[H\x1b[2J${body}\n${footer}\x1b[?7h\x1b[?2026l")
+
+        let key = SysInfoFfi.poll_key(250)
+        if key == -2 || (SysInfoFfi.term_signals_poll() & 1) != 0 { break 0 }
+        if key <= 0 { continue() }
+
+        if fuzzy_mode {
+            if key == 27 || key == 10 || key == 13 {
+                fuzzy_mode = false
+                if !fuzzy_q.is_empty() {
+                    let best_idx = sel
+                    let best_sc: u64 = 0
+                    for i in 0..items.len() {
+                        if fuzzy_match_score(fuzzy_q, items[i]) is .Some(sc) && sc > best_sc {
+                            best_sc = sc
+                            best_idx = i
+                        }
+                    }
+                    sel = best_idx
+                }
+                fuzzy_q = ""
+            } else if key == 127 || key == 8 {
+                if !fuzzy_q.is_empty() {
+                    let sv: view str = fuzzy_q[0..(fuzzy_q.len() - 1)]
+                    fuzzy_q = sv.to_owned()
+                }
+            } else if key >= 32 && key < 127 {
+                let b: u8 = key.to_u8()
+                let kb: std.bytes.Bytes = std.bytes.Bytes.with_capacity(1)
+                kb.push_byte(b)
+                if (try kb.to_str()).ok() is .Some(ch) { fuzzy_q.push(ch) }
+            }
+            continue()
+        }
+
+        if key == 'q' || key == 'Q' || key == 3 { break 0 }
+        if key == 27 {
+            let k2 = SysInfoFfi.poll_key(15)
+            if k2 == '[' {
+                let k3 = SysInfoFfi.poll_key(15)
+                if k3 == 'A' { sel = if sel == 0 { items.len() - 1 } else { sel - 1 } }
+                else if k3 == 'B' { sel = (sel + 1) % items.len() }
+                else if k3 == 'C' { setup_step_item(mut cfg, sel, true) }
+                else if k3 == 'D' { setup_step_item(mut cfg, sel, false) }
+            } else if k2 == 0 {
+                break 0
+            }
+            continue()
+        }
+        if key == 'k' || key == 'K' { sel = if sel == 0 { items.len() - 1 } else { sel - 1 } }
+        else if key == 'j' || key == 'J' { sel = (sel + 1) % items.len() }
+        else if key == 'l' || key == 'L' || key == 10 || key == 13 || key == ' ' { setup_step_item(mut cfg, sel, true) }
+        else if key == 'h' || key == 'H' { setup_step_item(mut cfg, sel, false) }
+        else if key == 'd' || key == 'D' { show_diff = !show_diff }
+        else if key == 'f' || key == 'F' { fuzzy_mode = true; fuzzy_q = "" }
+        else if key == 'w' || key == 'W' {
+            if save_path.is_empty() {
+                status_msg = "no config path resolved"
+            } else {
+                status_msg = save_setup_config(cfg, save_path)
+                saved_text = dump_config_text(cfg)
+                last_mtime = stat_mtime_secs(save_path)
+            }
+        }
+        continue()
+    }
+}

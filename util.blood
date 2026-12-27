@@ -1,0 +1,262 @@
+namespace bloodfetch
+
+/// Reads a text file, returning `.None` on I/O or UTF-8 failure.
+priv fn read_file_opt(path: str) -> Option<str> needs { std.sys.Fs } {
+    (try std.sys.Fs.read_text(path)).ok()
+}
+
+/// Reads a text file and trims surrounding whitespace.
+priv fn read_trimmed_opt(path: str) -> Option<str> needs { std.sys.Fs } {
+    let .Some(raw) = read_file_opt(path) else { return .None }
+    let t = raw.trim()
+    if t.is_empty() { .None } else { .Some(t) }
+}
+
+/// Reads a non-empty environment variable, trimmed.
+priv fn env_opt(name: str) -> Option<str> needs { std.sys.Env } {
+    let .Some(raw) = std.sys.Env.var(name) else { return .None }
+    let t = raw.trim()
+    if t.is_empty() { .None } else { .Some(t) }
+}
+
+/// Returns true if `path` exists (swallowing I/O errors as `false`).
+priv fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(path) ?? false
+}
+
+/// Parses a non-negative decimal prefix as `u64` (stops at first non-digit).
+priv fn parse_u64_prefix(s: str) -> Option<u64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let bytes: [u8] = t
+    let b0 = bytes[0]
+    if b0 < '0' || b0 > '9' { return .None }
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i >= bytes.len() { break .Some(acc) }
+        let c = bytes[i]
+        if c < '0' || c > '9' { break .Some(acc) }
+        let d = (c - '0').to_u64()
+        let next = acc.checked_mul(10) ?? return .None
+        let next2 = next.checked_add(d) ?? return .None
+        continue(i + 1, next2)
+    }
+}
+
+/// Returns true if every byte of `s` is an ASCII digit and `s` is non-empty.
+priv fn is_all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    let bytes: [u8] = s
+    for c in bytes {
+        if c < '0' || c > '9' { return false }
+    }
+    true
+}
+
+/// Returns the final path segment (like `basename`), ignoring trailing `/`.
+priv fn base_name(path: str) -> str {
+    let bytes: [u8] = path
+    let trimmed_end = loop (e: u64 = bytes.len()) {
+        if e == 0 { break 0 }
+        if bytes[e - 1] == '/' { continue(e - 1) }
+        break e
+    }
+    if trimmed_end == 0 { return "" }
+    let start = loop (i: u64 = trimmed_end) {
+        if i == 0 { break 0 }
+        if bytes[i - 1] == '/' { break i }
+        continue(i - 1)
+    }
+    let s: view str = path[start..trimmed_end]
+    s.to_owned()
+}
+
+/// Strips a trailing extension suffix (e.g. `.desktop`).
+priv fn strip_ext(name: str, ext: str) -> str {
+    if name.ends_with(ext) && name.len() > ext.len() {
+        let s: view str = name[0..(name.len() - ext.len())]
+        s.to_owned()
+    } else {
+        name.clone()
+    }
+}
+
+/// Strips one matching or leading quote (`"` or `'`) and trims whitespace.
+priv fn unquote(val: str) -> str {
+    let s = val.trim()
+    if s.is_empty() { return "" }
+    let bytes: [u8] = s
+    let first = bytes[0]
+    if first == '"' || first == '\'' {
+        let inner_end = if bytes.len() > 1 && bytes[bytes.len() - 1] == first {
+            bytes.len() - 1
+        } else {
+            bytes.len()
+        }
+        let v: view str = s[1..inner_end]
+        v.trim()
+    } else {
+        s
+    }
+}
+
+/// Collapses runs of ASCII whitespace into single spaces.
+priv fn collapse_spaces(s: str) -> str {
+    std.text.join(std.text.split_whitespace(s), " ")
+}
+
+/// Strips ASCII control/NUL bytes and whitespace from the ends of a string.
+priv fn trim_nuls(s: str) -> str {
+    let bytes: [u8] = s
+    let lo = loop (i: u64 = 0) {
+        if i >= bytes.len() { break bytes.len() }
+        let c = bytes[i]
+        if c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+            continue(i + 1)
+        }
+        break i
+    }
+    let hi = loop (j: u64 = bytes.len()) {
+        if j <= lo { break lo }
+        let c = bytes[j - 1]
+        if c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+            continue(j - 1)
+        }
+        break j
+    }
+    let v: view str = s[lo..hi]
+    v.to_owned()
+}
+
+/// Formats a fixed-point value `num / denom` with 1 decimal digit (rounded).
+priv fn format_ratio_1(num: u64, denom: u64) -> str {
+    if denom == 0 { return "0.0" }
+    let scaled = (num.to_f64() * 10.0 / denom.to_f64() + 0.5).to_u64()
+    "${scaled / 10}.${scaled % 10}"
+}
+
+/// Formats a fixed-point value `num / denom` with 2 decimal digits (rounded).
+priv fn format_ratio_2(num: u64, denom: u64) -> str {
+    if denom == 0 { return "0.00" }
+    let scaled = (num.to_f64() * 100.0 / denom.to_f64() + 0.5).to_u64()
+    let whole = scaled / 100
+    let frac = scaled % 100
+    if frac < 10 { "${whole}.0${frac}" } else { "${whole}.${frac}" }
+}
+
+/// Formats KiB as `X.X GiB` or `X.X MiB`.
+priv fn format_kb(kb: u64) -> str {
+    let kib_per_gib: u64 = 1024 * 1024
+    if kb >= kib_per_gib {
+        "${format_ratio_1(kb, kib_per_gib)} GiB"
+    } else {
+        "${format_ratio_1(kb, 1024)} MiB"
+    }
+}
+
+/// Formats bytes as `X.X GiB`, `X.X MiB`, or `X KiB`.
+priv fn format_bytes_iec(bytes: u64) -> str {
+    let gib: u64 = 1024 * 1024 * 1024
+    let mib: u64 = 1024 * 1024
+    if bytes >= gib {
+        "${format_ratio_1(bytes, gib)} GiB"
+    } else if bytes >= mib {
+        "${format_ratio_1(bytes, mib)} MiB"
+    } else {
+        "${bytes / 1024} KiB"
+    }
+}
+
+/// Formats VRAM bytes cleanly (`8 GiB`, `5.5 GiB`, or `512 MiB`).
+priv fn format_vram(bytes: u64) -> str {
+    let gib: u64 = 1024 * 1024 * 1024
+    let mib: u64 = 1024 * 1024
+    if bytes >= gib {
+        let tenths = (bytes.to_f64() * 10.0 / gib.to_f64() + 0.5).to_u64()
+        if tenths % 10 == 0 {
+            "${tenths / 10} GiB"
+        } else {
+            "${tenths / 10}.${tenths % 10} GiB"
+        }
+    } else {
+        "${bytes / mib} MiB"
+    }
+}
+
+/// Parses a hex digit (`0-9`, `a-f`, `A-F`) into `0..=15`.
+priv fn hex_val(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' {
+        .Some(b - '0')
+    } else if b >= 'a' && b <= 'f' {
+        .Some(b - 'a' + 10)
+    } else if b >= 'A' && b <= 'F' {
+        .Some(b - 'A' + 10)
+    } else {
+        .None
+    }
+}
+
+/// Parses a `#RRGGBB` or `RRGGBB` hex color into `(r, g, b)`.
+priv fn parse_hex_rgb(raw: str) -> Option<(u8, u8, u8)> {
+    let t = raw.trim()
+    let s: view str = if t.starts_with("#") { t[1..] } else { t[..] }
+    if s.len() != 6 { return .None }
+    let bytes: [u8] = s
+    let r1 = hex_val(bytes[0])?
+    let r2 = hex_val(bytes[1])?
+    let g1 = hex_val(bytes[2])?
+    let g2 = hex_val(bytes[3])?
+    let b1 = hex_val(bytes[4])?
+    let b2 = hex_val(bytes[5])?
+    .Some((r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2))
+}
+
+/// Escapes a string as a JSON string literal (with surrounding quotes).
+priv fn json_quote(s: str) -> str {
+    let bytes: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 2)
+    out.push_byte('"')
+    for b in bytes {
+        if b == '"' {
+            out.push_str("\\\"")
+        } else if b == '\\' {
+            out.push_str("\\\\")
+        } else if b == '\n' {
+            out.push_str("\\n")
+        } else if b == '\r' {
+            out.push_str("\\r")
+        } else if b == '\t' {
+            out.push_str("\\t")
+        } else if b < 0x20 {
+            let hi = b / 16
+            let lo = b % 16
+            out.push_str("\\u00")
+            out.push_byte(if hi < 10 { '0' + hi } else { 'a' + (hi - 10) })
+            out.push_byte(if lo < 10 { '0' + lo } else { 'a' + (lo - 10) })
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_byte('"')
+    out.to_str() ?? "\"\""
+}
+
+/// Reads an optional `i64` (may have leading `-`).
+priv fn parse_i64_trimmed(s: str) -> Option<i64> {
+    (try std.text.parse_i64(s.trim())).ok()
+}
+
+/// Splits `line` once at the first `sep`, returning `(before, after)`.
+priv fn split_once_pair(line: str, sep: str) -> Option<(str, str)> {
+    let .Ok(p) = try std.text.split_once(line, sep) else { return .None }
+    .Some((p.before, p.after))
+}
+
+/// Returns the byte index of the last occurrence of `needle`, or `.None`.
+priv fn rfind_opt(s: str, needle: str) -> Option<u64> {
+    (try std.text.rfind(s, needle)).ok()
+}
+
+/// Returns `true` if `s` starts with `prefix`, case-insensitively (ASCII).
+priv fn starts_with_ci(s: str, prefix: str) -> bool {
+    std.text.ascii_lower_str(s).starts_with(std.text.ascii_lower_str(prefix))
+}

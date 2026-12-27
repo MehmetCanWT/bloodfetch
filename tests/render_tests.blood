@@ -1,0 +1,229 @@
+namespace bloodfetch
+
+test "colors, visible width, truncation, themes, and logos" {
+    assert json_quote("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\""
+    assert parse_hex_rgb("#ef4444") == .Some((239, 68, 68))
+    assert parse_hex_rgb("bad") == .None
+
+    assert !decide_colors(true, true, false, false, true)
+    assert decide_colors(false, true, true, true, false)
+    assert !decide_colors(false, false, true, false, true)
+    assert !decide_colors(false, false, false, true, true)
+    assert decide_colors(false, false, false, false, true)
+    assert !decide_colors(false, false, false, false, false)
+
+    assert visible_width("\x1b[38;2;255;0;0mhi\x1b[0m") == 2
+    assert visible_width("╭─╮") == 3
+    assert visible_width("\x1b]1337;test\x07ok") == 2
+    assert visible_width("\x1b_Ga=d\x1b\\ok") == 2
+    assert visible_width("漢字") == 4
+    assert visible_width("󰣇") == 1
+    let trunc = truncate_visible("\x1b[31mabcdefghij\x1b[0m", 5)
+    assert visible_width(trunc) <= 5
+    assert trunc.starts_with("\x1b[31m")
+    assert trunc.ends_with(ANSI_RESET)
+
+    let logo = get_logo("blood")
+    assert logo.name == "blood"
+    let (ll, lw) = render_logo_lines(logo, false, .None)
+    assert !ll.is_empty() && lw > 0
+
+    let theme = get_theme("blood", rgb(220, 38, 38))
+    assert get_theme("default", rgb(0, 180, 216)).name == "blood"
+    assert get_theme("distro", rgb(0, 180, 216)).accent == rgb(0, 180, 216)
+    assert get_theme("rose-pine", rgb(0, 0, 0)).name == "rose-pine"
+    assert get_theme("cyberpunk", rgb(0, 0, 0)).name == "cyberpunk"
+    assert get_theme("monokai", rgb(0, 0, 0)).name == "monokai"
+    assert get_theme("latte", rgb(0, 0, 0)).name == "catppuccin-latte"
+    let tinted = tint_logo_blood(get_logo("cachyos_small"))
+    assert tinted.color == rgb(220, 38, 38) && tinted.colors.len() == 3
+
+    let entries: Vec<Entry> = [
+        Entry { key: "os", label: "OS", icon: "", value: "Test Linux" },
+        Entry { key: "kernel", label: "Kernel", icon: "", value: "6.12.0" },
+    ]
+    let card = render_card_lines(.Some("test-user@test-host"), entries, theme, CardOptions {
+        use_color: false
+        use_icons: false
+        separator: ":"
+        show_palette: false
+        use_border: true
+        border_style: "rounded"
+        border_title: "test"
+        max_width: 24
+    })
+    for cl in card {
+        assert visible_width(cl) <= 24
+    }
+}
+
+test "header styles, palette styles, smooth/gradient bars, and vertical center" {
+    let entries: Vec<Entry> = [Entry { key: "os", label: "OS", icon: "", value: "Test" }]
+    let theme = get_theme("blood", rgb(220, 38, 38))
+
+    let h_plain = render_card_lines(.Some("u@h"), entries, theme, CardOptions { use_color: false, use_icons: false, show_palette: false, header_style: "plain" })
+    assert h_plain.len() == 2 && h_plain[0] == "u@h"
+
+    let h_pill = render_card_lines(.Some("u@h"), entries, theme, CardOptions { use_color: true, use_icons: false, show_palette: false, header_style: "pill" })
+    assert h_pill[0].contains("\x1b[48;2;") && h_pill[0].contains(" u@h ")
+
+    let h_grad = render_card_lines(.Some("u@h"), entries, theme, CardOptions { use_color: true, use_icons: false, show_palette: false, header_style: "gradient" })
+    assert h_grad.len() == 3 && h_grad[0].contains("\x1b[38;2;") && h_grad[1].contains("───")
+
+    let p_pill = build_palette_lines(true, false, true, "●", 1, [], "pill")
+    assert p_pill.len() == 1 && p_pill[0].contains("━━")
+    let p_dia = build_palette_lines(true, false, true, "●", 1, [], "diamond")
+    assert p_dia.len() == 1 && p_dia[0].contains("◆")
+    let p_sq = build_palette_lines(true, false, true, "●", 1, [], "square")
+    assert p_sq.len() == 1 && p_sq[0].contains("■")
+    let p_cir = build_palette_lines(true, false, true, "●", 1, [], "circle")
+    assert p_cir.len() == 1 && p_cir[0].contains("●")
+    let p_blk = build_palette_lines(true, true, false, "●", 1, [], "block")
+    assert p_blk.len() == 1 && p_blk[0].contains("\x1b[48;2;")
+
+    assert extract_percent_for_bar("disk", "467 GiB / 929 GiB (50%)") == .Some(50)
+    assert extract_percent_for_bar("battery", "83% [Discharging]") == .Some(83)
+    assert extract_percent_for_bar("memory", "4.0 GiB / 16.0 GiB") == .Some(25)
+    assert parse_float_pair_pct("512.0 KiB / 1.0 MiB") == .Some(50)
+    assert parse_float_pair_pct("1.0 GiB / 1.0 TiB") == .Some(0)
+    assert extract_percent_for_bar("temp", "64°C") == .Some(64)
+
+    assert format_progress_bar(50, 10, "ascii", "", "", false) == "[#####-----]"
+    let sm = format_progress_bar(55, 10, "smooth", "", "", false)
+    assert sm.contains("█") && sm.contains("░")
+    let gr = format_progress_bar(80, 10, "gradient", "", "", true)
+    assert gr.contains("\x1b[38;2;") && gr.contains("█")
+
+    let vc = apply_vertical_center("a\nb\n", 10, true)
+    assert vc.starts_with("\n\n\na\nb")
+    assert apply_vertical_center("a\nb\n", 10, false) == "a\nb\n"
+    assert apply_vertical_center("a\nb\n", 3, true) == "a\nb\n"
+}
+
+test "image palette extraction builds readable dark-terminal theme" {
+    let dark_rgba: Vec<u8> = []
+    for _ in 0..16 { dark_rgba.push(25); dark_rgba.push(10); dark_rgba.push(10); dark_rgba.push(255) }
+    let dpal = extract_image_palette(dark_rgba.view_of())
+    assert !dpal.is_empty()
+    let dt = theme_from_image_palette(dpal)
+    assert dt is .Some(dth) && !dth.separator.is_empty() && !dth.dim.is_empty()
+
+    let rgba: Vec<u8> = []
+    for _ in 0..16 { rgba.push(230); rgba.push(40); rgba.push(40); rgba.push(255) }
+    for _ in 0..12 { rgba.push(30); rgba.push(210); rgba.push(230); rgba.push(255) }
+    for _ in 0..8 { rgba.push(240); rgba.push(200); rgba.push(40); rgba.push(255) }
+    let pal = extract_image_palette(rgba.view_of())
+    assert pal.len() >= 3
+    let t = theme_from_image_palette(pal)
+    assert t is .Some(it) && it.name == "image" && it.accent != it.label && !it.value.is_empty()
+    let entries: Vec<Entry> = [Entry { key: "os", label: "OS", icon: "", value: "Test" }]
+    let card = render_card_lines(.Some("test-host"), entries, t ?? get_theme("blood", ""), CardOptions {
+        use_color: true, use_icons: false, separator: ":", show_palette: true, palette_block: true, image_palette: pal,
+    })
+    assert std.text.join(card, "\n").contains("\x1b[48;2;")
+}
+
+test "responsive blood banners, horizontal layout, and card-aware image planner" {
+    let full = blood_banner_full()
+    let compact = blood_banner_compact()
+    let micro = blood_banner_micro()
+    let (fl, fw) = render_logo_lines(full, false, .None)
+    let (cl, cw) = render_logo_lines(compact, false, .None)
+    let (ml, mw) = render_logo_lines(micro, false, .None)
+    assert fl.len() == 16 && fw <= 20
+    assert cl.len() == 10 && cw <= 13
+    assert ml.len() == 5 && mw <= 8
+    for line in fl {
+        let bytes: [u8] = line
+        for b in bytes { assert b < 0x80 }
+    }
+    for line in cl {
+        let bytes: [u8] = line
+        for b in bytes { assert b < 0x80 }
+    }
+    for line in ml {
+        let bytes: [u8] = line
+        for b in bytes { assert b < 0x80 }
+    }
+
+    let full_logo = get_logo("cachyos")
+    let small_logo: Option<Logo> = .Some(get_logo("cachyos_small"))
+    let entries: Vec<Entry> = [
+        Entry { key: "os", label: "OS", icon: "", value: "Test Linux Rolling Very Long Value String" },
+        Entry { key: "kernel", label: "Kernel", icon: "", value: "6.12.1-test-kernel" },
+        Entry { key: "cpu", label: "CPU", icon: "", value: "Test Processor 16-Core @ 5.20 GHz" },
+    ]
+    let theme = get_theme("blood", rgb(220, 38, 38))
+    let widths: Vec<u64> = [140, 100, 90, 72, 48, 32]
+    for tw in widths {
+        let out = compose_responsive_fetch(
+            full_logo, small_logo, .Some("test-user@test-host"),
+            entries, theme,
+            CardOptions { use_color: true, use_icons: false, separator: ":", show_palette: true, use_border: false, border_style: "rounded", border_title: "", max_width: tw },
+            .None, tw, "left",
+        )
+        assert !out.is_empty()
+        for line in out.lines() {
+            assert visible_width(line) <= tw
+        }
+    }
+
+    let tall_card: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    let short_logo: Vec<str> = ["L1", "L2"]
+    let sbs = compose_side_by_side(short_logo, 2, tall_card, 2).lines()
+    assert sbs.len() == 10 && sbs[0].starts_with("    0") && sbs[4].starts_with("L1  4") && sbs[5].starts_with("L2  5")
+    let rgt = compose_logo_right(short_logo, 2, tall_card, 2).lines()
+    assert rgt[4] == "4  L1" && rgt[5] == "5  L2"
+
+    let full_line = "01234567890123456789\n"
+    assert visible_width(apply_horizontal_layout(full_line, 20, 4, true).lines()[0]) <= 20
+    assert visible_width(apply_horizontal_layout(full_line, 21, 4, true).lines()[0]) <= 21
+    assert visible_width(apply_horizontal_layout(full_line, 20, 4, false).lines()[0]) <= 20
+    assert visible_width(apply_horizontal_layout(full_line, 22, 8, false).lines()[0]) <= 22
+
+    let (w176, _, pos176) = plan_image_layout(38, 20, 176, 40, 1, true, "left", 0)
+    assert w176 == 38 && pos176 == "left"
+    let (w72, _, pos72) = plan_image_layout(38, 20, 72, 40, 1, true, "left", 0)
+    assert w72 < 38 && w72 >= 14 && pos72 == "left"
+    let (w44, _, pos44) = plan_image_layout(38, 20, 44, 40, 1, true, "left", 0)
+    assert w44 <= 38 && pos44 == "top"
+    let (_, h12, _) = plan_image_layout(38, 20, 120, 12, 1, false, "left", 0)
+    assert h12 == 10
+
+    let (nw195, _, npos195) = plan_image_layout(38, 20, 195, 45, 1, true, "left", 64)
+    assert nw195 == 38 && npos195 == "left"
+    let (nw95, _, npos95) = plan_image_layout(38, 20, 95, 45, 1, true, "left", 64)
+    assert nw95 == 28 && npos95 == "left"
+    let (nw80, _, npos80) = plan_image_layout(38, 20, 80, 45, 1, true, "left", 64)
+    assert nw80 == 20 && npos80 == "left"
+    let (_, _, npos44) = plan_image_layout(38, 20, 44, 45, 1, true, "left", 64)
+    assert npos44 == "top"
+
+    assert wrap_nowrap_tty("abc", true) == "\x1b[?7labc\x1b[?7h"
+    assert wrap_nowrap_tty("abc", false) == "abc"
+    assert wrap_sync_tty("abc", true) == "\x1b[?2026habc\x1b[?2026l"
+    assert wrap_sync_tty("abc", false) == "abc"
+}
+
+test "smart formats, thresholds, gradients, and sparklines" {
+    provide { SysInfoFfi } {
+        assert apply_smart_format("{?value}[{value}]{?}", FormatCtx { value: "ok", label: "L", key: "k" }, false) == "[ok]"
+        assert apply_smart_format("{?value}[{value}]{?}", FormatCtx { value: "", label: "L", key: "k" }, false) == ""
+        assert apply_smart_format("{/value}YES{:}NO{/}", FormatCtx { value: "1", label: "L", key: "k" }, false) == "YES"
+        assert apply_smart_format("{/value}YES{:}NO{/}", FormatCtx { value: "", label: "L", key: "k" }, false) == "NO"
+        assert apply_smart_format("{#ff4e5c}{value}{#reset}", FormatCtx { value: "hi", label: "L", key: "k" }, true) == "\x1b[38;2;255;78;92mhi\x1b[0m"
+    }
+    assert threshold_ansi_color("memory", 30) == rgb(74, 222, 128)
+    assert threshold_ansi_color("memory", 70) == rgb(250, 204, 21)
+    assert threshold_ansi_color("memory", 92) == rgb(239, 68, 68)
+    assert threshold_ansi_color("battery", 15) == rgb(239, 68, 68)
+    assert threshold_ansi_color("battery", 80) == rgb(74, 222, 128)
+
+    let stops = parse_gradient_stops("#ff0000,#0000ff")
+    assert stops.len() == 2
+    let g_out = apply_gradient_lines(["AAAA", "BBBB"], stops, "d")
+    assert g_out.len() == 2 && g_out[0].contains("\x1b[38;2;") && visible_width(g_out[0]) == 4
+
+    let sp = render_sparkline([0, 25, 50, 75, 100], 100, 5, "", false)
+    assert visible_width(sp) == 5 && sp.contains("▁") && sp.contains("█")
+}

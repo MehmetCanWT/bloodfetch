@@ -1,0 +1,45 @@
+Package {
+    name: "bloodfetch"
+    version: "1.1.0"
+    entry: "bloodfetch.main"
+    ffi: Ffi {
+        symbols: [
+            "bf_statvfs",
+            "bf_cell_size",
+            "bf_winsize",
+            "bf_stat_birth",
+            "bf_unix_secs",
+            "bf_rand_u64",
+            "bf_local_ipv4",
+            "bf_sleep_ms",
+            "bf_raw_enter",
+            "bf_raw_exit",
+            "bf_poll_key",
+            "bf_term_signals_install",
+            "bf_term_signals_poll",
+            "bf_term_signals_restore",
+            "bf_run_cmd",
+            "bf_run_cmds_parallel",
+            "bf_pci_lookup_batch",
+            "bf_img_open",
+            "bf_img_open_opts",
+            "bf_img_encode_png",
+            "bf_img_info",
+            "bf_img_loop_count",
+            "bf_img_frame_delay",
+            "bf_img_frame_rgba",
+            "bf_img_resize_rgba",
+            "bf_img_close",
+            "bf_shm_write",
+            "bf_term_probe",
+            "bf_video_open",
+            "bf_video_read_frame",
+            "bf_video_close",
+            "bf_tty_name",
+        ]
+        linux: Link {
+            c_sources: ["c/sysinfo.c", "c/media.c"]
+            libs: ["png", "jpeg", "gif", "webp", "webpdemux", "m"]
+        }
+    }
+}

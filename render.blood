@@ -1,0 +1,1619 @@
+namespace bloodfetch
+
+priv const ANSI_RESET: str = "\x1b[0m"
+priv const ANSI_BOLD: str = "\x1b[1m"
+
+priv struct Theme {
+    name: str
+    accent: str
+    label: str
+    icon: str
+    separator: str
+    border: str
+    dim: str
+    value: str
+}
+
+priv struct CardOptions {
+    use_color: bool = true
+    use_icons: bool = true
+    icon_only: bool = false
+    header_style: str = "underline"
+    separator: str = ":"
+    show_palette: bool = true
+    palette_block: bool = true
+    palette_symbol: str = "●"
+    palette_rows: u64 = 1
+    palette_position: str = "bottom"
+    palette_style: str = ""
+    use_border: bool = false
+    border_style: str = "rounded"
+    border_color: str = ""
+    border_title: str = ""
+    show_bars: bool = false
+    bar_width: u64 = 10
+    bar_style: str = "blocks"
+    threshold_colors: bool = false
+    image_palette: Vec<(u8, u8, u8)> = []
+    max_width: u64 = 0
+}
+
+priv struct BorderChars {
+    tl: str
+    t: str
+    tr: str
+    r: str
+    br: str
+    b: str
+    bl: str
+    l: str
+}
+
+priv fn available_theme_names() -> Vec<str> {
+    [
+        "blood", "distro", "catppuccin", "catppuccin-latte", "catppuccin-macchiato",
+        "catppuccin-frappe", "dracula", "tokyo", "gruvbox", "nord",
+        "rose-pine", "cyberpunk", "monokai", "onedark", "solarized",
+    ]
+}
+
+priv fn get_theme(name: str, logo_accent: str) -> Theme {
+    match std.text.ascii_lower_str(name.trim()).replace("_", "-") {
+        "distro" => Theme {
+            name: "distro"
+            accent: logo_accent.clone()
+            label: logo_accent.clone()
+            icon: logo_accent.clone()
+            separator: rgb(140, 140, 140)
+            border: logo_accent.clone()
+            dim: rgb(140, 140, 140)
+            value: ""
+        }
+        "catppuccin" | "catppuccin-mocha" | "mocha" => Theme {
+            name: "catppuccin"
+            accent: rgb(203, 166, 247)
+            label: rgb(137, 180, 250)
+            icon: rgb(243, 139, 168)
+            separator: rgb(108, 112, 134)
+            border: rgb(180, 190, 254)
+            dim: rgb(147, 153, 178)
+            value: ""
+        }
+        "catppuccin-latte" | "latte" => Theme {
+            name: "catppuccin-latte"
+            accent: rgb(136, 57, 239)
+            label: rgb(30, 102, 245)
+            icon: rgb(210, 15, 57)
+            separator: rgb(108, 111, 133)
+            border: rgb(114, 135, 253)
+            dim: rgb(124, 127, 147)
+            value: ""
+        }
+        "catppuccin-macchiato" | "macchiato" => Theme {
+            name: "catppuccin-macchiato"
+            accent: rgb(198, 160, 246)
+            label: rgb(138, 173, 244)
+            icon: rgb(237, 135, 150)
+            separator: rgb(110, 115, 141)
+            border: rgb(183, 189, 248)
+            dim: rgb(147, 154, 183)
+            value: ""
+        }
+        "catppuccin-frappe" | "frappe" => Theme {
+            name: "catppuccin-frappe"
+            accent: rgb(202, 158, 230)
+            label: rgb(140, 170, 238)
+            icon: rgb(231, 130, 132)
+            separator: rgb(115, 121, 148)
+            border: rgb(186, 187, 241)
+            dim: rgb(148, 156, 187)
+            value: ""
+        }
+        "nord" => Theme {
+            name: "nord"
+            accent: rgb(136, 192, 208)
+            label: rgb(129, 161, 193)
+            icon: rgb(136, 192, 208)
+            separator: rgb(76, 86, 106)
+            border: rgb(76, 86, 106)
+            dim: rgb(143, 188, 187)
+            value: ""
+        }
+        "gruvbox" | "gruvbox-dark" => Theme {
+            name: "gruvbox"
+            accent: rgb(250, 189, 47)
+            label: rgb(254, 128, 25)
+            icon: rgb(251, 73, 52)
+            separator: rgb(146, 131, 116)
+            border: rgb(168, 153, 132)
+            dim: rgb(146, 131, 116)
+            value: ""
+        }
+        "tokyo" | "tokyo-night" | "tokyonight" => Theme {
+            name: "tokyo"
+            accent: rgb(122, 162, 247)
+            label: rgb(187, 154, 247)
+            icon: rgb(125, 207, 255)
+            separator: rgb(86, 95, 137)
+            border: rgb(86, 95, 137)
+            dim: rgb(120, 124, 153)
+            value: ""
+        }
+        "dracula" => Theme {
+            name: "dracula"
+            accent: rgb(255, 121, 198)
+            label: rgb(189, 147, 249)
+            icon: rgb(255, 85, 85)
+            separator: rgb(98, 114, 164)
+            border: rgb(98, 114, 164)
+            dim: rgb(139, 233, 253)
+            value: ""
+        }
+        "rose-pine" | "rosepine" => Theme {
+            name: "rose-pine"
+            accent: rgb(235, 111, 146)
+            label: rgb(196, 167, 231)
+            icon: rgb(235, 188, 186)
+            separator: rgb(110, 106, 134)
+            border: rgb(156, 207, 216)
+            dim: rgb(144, 140, 170)
+            value: ""
+        }
+        "cyberpunk" => Theme {
+            name: "cyberpunk"
+            accent: rgb(255, 0, 124)
+            label: rgb(0, 240, 255)
+            icon: rgb(255, 230, 0)
+            separator: rgb(120, 60, 180)
+            border: rgb(255, 0, 124)
+            dim: rgb(130, 130, 180)
+            value: ""
+        }
+        "monokai" => Theme {
+            name: "monokai"
+            accent: rgb(249, 38, 114)
+            label: rgb(166, 226, 46)
+            icon: rgb(253, 151, 31)
+            separator: rgb(117, 113, 94)
+            border: rgb(102, 217, 239)
+            dim: rgb(117, 113, 94)
+            value: ""
+        }
+        "onedark" | "one-dark" => Theme {
+            name: "onedark"
+            accent: rgb(97, 175, 239)
+            label: rgb(198, 120, 221)
+            icon: rgb(224, 108, 117)
+            separator: rgb(92, 99, 112)
+            border: rgb(97, 175, 239)
+            dim: rgb(92, 99, 112)
+            value: ""
+        }
+        "solarized" | "solarized-dark" => Theme {
+            name: "solarized"
+            accent: rgb(38, 139, 210)
+            label: rgb(42, 161, 152)
+            icon: rgb(220, 50, 47)
+            separator: rgb(88, 110, 117)
+            border: rgb(101, 123, 131)
+            dim: rgb(88, 110, 117)
+            value: ""
+        }
+        _ => Theme {
+            name: "blood"
+            accent: rgb(239, 68, 68)
+            label: rgb(248, 113, 113)
+            icon: rgb(220, 38, 38)
+            separator: rgb(153, 27, 27)
+            border: rgb(185, 28, 28)
+            dim: rgb(127, 29, 29)
+            value: rgb(245, 236, 236)
+        }
+    }
+}
+
+priv fn scale_rgb(c: (u8, u8, u8), num: u64, den: u64) -> (u8, u8, u8) {
+    let r = std.num.min((c.0.to_u64() * num) / den, 255).to_u8()
+    let g = std.num.min((c.1.to_u64() * num) / den, 255).to_u8()
+    let b = std.num.min((c.2.to_u64() * num) / den, 255).to_u8()
+    (r, g, b)
+}
+
+priv fn lift_readable(c: (u8, u8, u8), min_luma: u64) -> (u8, u8, u8) {
+    let r = c.0.to_u64()
+    let g = c.1.to_u64()
+    let b = c.2.to_u64()
+    let luma = (2126 * r + 7152 * g + 722 * b) / 10000
+    if luma >= min_luma { return c }
+    let lift = min_luma - luma
+    (
+        std.num.min(r + lift, 255).to_u8(),
+        std.num.min(g + lift, 255).to_u8(),
+        std.num.min(b + lift, 255).to_u8(),
+    )
+}
+
+priv fn tint_light(c: (u8, u8, u8)) -> (u8, u8, u8) {
+    (
+        (228 + (c.0.to_u64() * 27) / 255).to_u8(),
+        (228 + (c.1.to_u64() * 27) / 255).to_u8(),
+        (228 + (c.2.to_u64() * 27) / 255).to_u8(),
+    )
+}
+
+priv fn rgb_tuple_ansi(c: (u8, u8, u8)) -> str {
+    rgb(c.0.to_u64(), c.1.to_u64(), c.2.to_u64())
+}
+
+/// Builds a readable dark-terminal `Theme` derived directly from extracted image colors.
+priv fn theme_from_image_palette(pal: Vec<(u8, u8, u8)>) -> Option<Theme> {
+    if pal.is_empty() { return .None }
+    let p0 = lift_readable(pal[0], 125)
+    let p1 = if pal.len() >= 2 { lift_readable(pal[1], 130) } else { lift_readable(scale_rgb(p0, 125, 100), 150) }
+    let p2 = if pal.len() >= 3 { lift_readable(pal[2], 120) } else { p0 }
+    let sep_c = lift_readable(scale_rgb(p0, 68, 100), 90)
+    let dim_c = lift_readable(scale_rgb(p0, 52, 100), 78)
+    let brd_c = scale_rgb(p1, 82, 100)
+    let val_c = tint_light(p0)
+    .Some(Theme {
+        name: "image"
+        accent: rgb_tuple_ansi(p0)
+        label: rgb_tuple_ansi(p1)
+        icon: rgb_tuple_ansi(p2)
+        separator: rgb_tuple_ansi(sep_c)
+        border: rgb_tuple_ansi(brd_c)
+        dim: rgb_tuple_ansi(dim_c)
+        value: rgb_tuple_ansi(val_c)
+    })
+}
+
+/// Retints a distro logo into Blood's crimson, scarlet, and white-highlight palette.
+priv fn tint_logo_blood(logo: Logo) -> Logo {
+    Logo {
+        name: logo.name.clone()
+        lines: logo.lines.clone()
+        color: rgb(220, 38, 38)
+        colors: [rgb(220, 38, 38), rgb(248, 113, 113), rgb(252, 240, 240)]
+    }
+}
+
+priv fn resolve_color(name: str) -> str {
+    let t = name.trim()
+    if t.starts_with("\x1b[") { return t }
+    if parse_hex_rgb(t) is .Some((r, g, b)) {
+        return rgb(r.to_u64(), g.to_u64(), b.to_u64())
+    }
+    match std.text.ascii_lower_str(t) {
+        "black" => rgb(60, 60, 60)
+        "red" => rgb(239, 68, 68)
+        "green" => rgb(74, 222, 128)
+        "yellow" => rgb(250, 204, 21)
+        "blue" => rgb(96, 165, 250)
+        "magenta" | "purple" => rgb(192, 132, 252)
+        "cyan" => rgb(34, 211, 238)
+        "white" => rgb(245, 245, 245)
+        "gray" | "grey" => rgb(148, 163, 184)
+        "orange" => rgb(251, 146, 60)
+        "pink" => rgb(244, 114, 182)
+        _ => rgb(245, 245, 245)
+    }
+}
+
+priv fn decide_colors(cli_no_color: bool, force: bool, no_color: bool, term_dumb: bool, is_tty: bool) -> bool {
+    if cli_no_color { return false }
+    if force { return true }
+    if no_color { return false }
+    if term_dumb { return false }
+    is_tty
+}
+
+priv fn colors_enabled(cli_no_color: bool) -> bool needs { std.sys.Env, std.sys.Stdio } {
+    if cli_no_color { return false }
+    let fc = env_opt("FORCE_COLOR")
+    let clf = env_opt("CLICOLOR_FORCE")
+    let force = (fc is .Some(v) && v != "0") || (clf is .Some(v) && v != "0")
+    let nc = env_opt("NO_COLOR").is_some()
+    let term_dumb = env_opt("TERM") is .Some(t) && t == "dumb"
+    let is_tty = std.sys.Stdio.is_tty(1)
+    decide_colors(cli_no_color, force, nc, term_dumb, is_tty)
+}
+
+/// Binary-searches `KITTY_DIACRITICS` so placeholder combining marks match `media.blood`.
+priv fn is_kitty_diacritic(cp: u32) -> bool {
+    loop (lo: u64 = 0, hi: u64 = KITTY_DIACRITICS.len()) {
+        if lo >= hi { break false }
+        let mid = lo + (hi - lo) / 2
+        let v = KITTY_DIACRITICS[mid]
+        if v == cp { break true }
+        if v < cp { continue(mid + 1, hi) } else { continue(lo, mid) }
+    }
+}
+
+priv fn is_zero_width_cp(cp: u32) -> bool {
+    if cp < 0x0300 { return false }
+    if cp >= 0x0300 && cp <= 0x036F { return true }
+    if cp >= 0x1AB0 && cp <= 0x1AFF { return true }
+    if cp >= 0x1DC0 && cp <= 0x1DFF { return true }
+    if cp >= 0x200B && cp <= 0x200F { return true }
+    if cp == 0x2060 || cp == 0x200D { return true }
+    if cp >= 0x20D0 && cp <= 0x20FF { return true }
+    if cp >= 0xFE00 && cp <= 0xFE0F { return true }
+    if cp >= 0xFE20 && cp <= 0xFE2F { return true }
+    is_kitty_diacritic(cp)
+}
+
+/// Decodes one UTF-8 scalar codepoint starting at `idx`, returning `(codepoint, byte_len)`.
+priv fn decode_utf8_at(bytes: [u8], idx: u64) -> (u32, u64) {
+    let b0 = bytes[idx].to_u32()
+    if b0 < 0x80 { return (b0, 1) }
+    if (b0 & 0xE0) == 0xC0 && idx + 1 < bytes.len() {
+        let b1 = bytes[idx + 1].to_u32() & 0x3F
+        return (((b0 & 0x1F) << 6) | b1, 2)
+    }
+    if (b0 & 0xF0) == 0xE0 && idx + 2 < bytes.len() {
+        let b1 = bytes[idx + 1].to_u32() & 0x3F
+        let b2 = bytes[idx + 2].to_u32() & 0x3F
+        return (((b0 & 0x0F) << 12) | (b1 << 6) | b2, 3)
+    }
+    if (b0 & 0xF8) == 0xF0 && idx + 3 < bytes.len() {
+        let b1 = bytes[idx + 1].to_u32() & 0x3F
+        let b2 = bytes[idx + 2].to_u32() & 0x3F
+        let b3 = bytes[idx + 3].to_u32() & 0x3F
+        return (((b0 & 0x07) << 18) | (b1 << 12) | (b2 << 6) | b3, 4)
+    }
+    (0xFFFD, 1)
+}
+
+/// Skips one ANSI CSI (`ESC [`), OSC (`ESC ]`), or APC (`ESC _`) sequence at `idx`.
+priv fn skip_ansi_at(bytes: [u8], idx: u64) -> u64 {
+    if idx >= bytes.len() || bytes[idx] != 0x1b { return idx }
+    if idx + 1 >= bytes.len() { return idx + 1 }
+    let kind = bytes[idx + 1]
+    if kind == '[' {
+        loop (j: u64 = idx + 2) {
+            if j >= bytes.len() { break j }
+            let b = bytes[j]
+            if b >= 0x40 && b <= 0x7e { break j + 1 }
+            continue(j + 1)
+        }
+    } else if kind == ']' || kind == '_' {
+        loop (j: u64 = idx + 2) {
+            if j >= bytes.len() { break j }
+            let b = bytes[j]
+            if kind == ']' && b == 0x07 { break j + 1 }
+            if b == 0x1b && j + 1 < bytes.len() && bytes[j + 1] == '\\' {
+                break j + 2
+            }
+            continue(j + 1)
+        }
+    } else {
+        idx + 1
+    }
+}
+
+priv fn is_wide_cp(cp: u32) -> bool {
+    if cp < 0x1100 { return false }
+    if cp >= 0x1100 && cp <= 0x115F { return true }
+    if cp >= 0x2E80 && cp <= 0x9FFF { return true }
+    if cp >= 0xAC00 && cp <= 0xD7A3 { return true }
+    if cp >= 0xF900 && cp <= 0xFAFF { return true }
+    if cp >= 0xFE10 && cp <= 0xFE19 { return true }
+    if cp >= 0xFE30 && cp <= 0xFE6F { return true }
+    if cp >= 0xFF00 && cp <= 0xFF60 { return true }
+    if cp >= 0xFFE0 && cp <= 0xFFE6 { return true }
+    cp >= 0x1F300 && cp <= 0x1FAFF
+}
+
+priv fn cell_width_cp(cp: u32) -> u64 {
+    if is_zero_width_cp(cp) { 0 } else if is_wide_cp(cp) { 2 } else { 1 }
+}
+
+/// Counts visible terminal columns, ignoring ANSI escapes and combining marks, counting wide glyphs as 2.
+priv fn visible_width(s: str) -> u64 {
+    let bytes: [u8] = s
+    loop (idx: u64 = 0, acc: u64 = 0) {
+        if idx >= bytes.len() { break acc }
+        if bytes[idx] == 0x1b {
+            continue(skip_ansi_at(bytes, idx), acc)
+        }
+        let (cp, blen) = decode_utf8_at(bytes, idx)
+        continue(idx + blen, acc + cell_width_cp(cp))
+    }
+}
+
+/// Truncates `s` to at most `max_cols` visible columns while preserving ANSI escapes.
+priv fn truncate_visible(s: str, max_cols: u64) -> str {
+    if max_cols == 0 { return "" }
+    if visible_width(s) <= max_cols { return s.clone() }
+    let bytes: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 8)
+    let limit = if max_cols > 1 { max_cols - 1 } else { 0 }
+    let saw_esc = false
+    loop (idx: u64 = 0, col: u64 = 0) {
+        if idx >= bytes.len() { break () }
+        if bytes[idx] == 0x1b {
+            let next = skip_ansi_at(bytes, idx)
+            for k in idx..next { out.push_byte(bytes[k]) }
+            saw_esc = true
+            continue(next, col)
+        }
+        let (cp, blen) = decode_utf8_at(bytes, idx)
+        let dw: u64 = cell_width_cp(cp)
+        if col + dw > limit {
+            break ()
+        }
+        for k in idx..(idx + blen) { out.push_byte(bytes[k]) }
+        continue(idx + blen, col + dw)
+    }
+    if max_cols == 1 {
+        out.push_byte('.')
+    } else {
+        out.push_str("…")
+    }
+    if saw_esc { out.push_str(ANSI_RESET) }
+    out.to_str() ?? ""
+}
+
+priv fn repeat_str(s: str, n: u64) -> str {
+    std.text.repeat(s, n)
+}
+
+priv fn trim_end_spaces(s: str) -> str {
+    let bytes: [u8] = s
+    let end = loop (i: u64 = bytes.len()) {
+        if i == 0 { break 0 }
+        if bytes[i - 1] == ' ' { continue(i - 1) } else { break i }
+    }
+    let out: view str = s[0..end]
+    out.to_owned()
+}
+
+/// Renders a logo's lines with optional `$1..$9` ANSI color expansion.
+priv fn render_logo_lines(logo: Logo, use_color: bool, override_color: Option<str>) -> (Vec<str>, u64) {
+    let base_col = match override_color {
+        .Some(c) => resolve_color(c)
+        .None => logo.color.clone()
+    }
+    let active = if override_color.is_some() {
+        base_col.clone()
+    } else if !logo.colors.is_empty() {
+        logo.colors[0].clone()
+    } else {
+        base_col.clone()
+    }
+    let out: Vec<str> = []
+    let max_w: u64 = 0
+    for raw_line in logo.lines {
+        let line = trim_end_spaces(raw_line)
+        let bytes: [u8] = line
+        let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 32)
+        let starts_with_token = bytes.len() >= 2 && bytes[0] == '$' && bytes[1] >= '1' && bytes[1] <= '9'
+        if use_color && !starts_with_token {
+            buf.push_str(active)
+        }
+        loop (idx: u64 = 0) {
+            if idx >= bytes.len() { break () }
+            let b = bytes[idx]
+            if b == '$' && idx + 1 < bytes.len() {
+                let d = bytes[idx + 1]
+                if d >= '1' && d <= '9' {
+                    let slot = (d - '1').to_u64()
+                    if override_color.is_some() {
+                        active = base_col.clone()
+                    } else if slot < logo.colors.len() {
+                        active = logo.colors[slot].clone()
+                    } else {
+                        active = base_col.clone()
+                    }
+                    if use_color {
+                        buf.push_str(active)
+                    }
+                    continue(idx + 2)
+                }
+            }
+            buf.push_byte(b)
+            continue(idx + 1)
+        }
+        if use_color {
+            buf.push_str(ANSI_RESET)
+        }
+        let rendered = buf.to_str() ?? ""
+        let rw = visible_width(rendered)
+        if rw > max_w { max_w = rw }
+        out.push(rendered)
+    }
+    (out, max_w)
+}
+
+priv fn ansi_to_rgb_tuple(ansi: str) -> Option<(u8, u8, u8)> {
+    let .Some((_, rest)) = split_once_pair(ansi, "38;2;") else { return .None }
+    let .Some((nums, _)) = split_once_pair(rest, "m") else { return .None }
+    let parts = nums.split(";")
+    if parts.len() != 3 { return .None }
+    let r = parse_u64_prefix(parts[0])?
+    let g = parse_u64_prefix(parts[1])?
+    let b = parse_u64_prefix(parts[2])?
+    .Some((std.num.min(r, 255).to_u8(), std.num.min(g, 255).to_u8(), std.num.min(b, 255).to_u8()))
+}
+
+priv fn build_palette_lines(use_color: bool, is_blood: bool, block: bool, symbol: str, rows: u64, custom_pal: Vec<(u8, u8, u8)>, style: str) -> Vec<str> {
+    if !use_color { return [] }
+    let ps = std.text.ascii_lower_str(style.trim())
+    let eff_block = if ps == "block" { true } else if ps == "pill" || ps == "circle" || ps == "diamond" || ps == "square" { false } else { block }
+    let sym = match ps {
+        "pill" => "━━"
+        "circle" => "●"
+        "diamond" => "◆"
+        "square" => "■"
+        _ => if symbol.trim().is_empty() { "●" } else { symbol.trim() }
+    }
+    if !custom_pal.is_empty() {
+        let out: std.bytes.Bytes = std.bytes.Bytes.new()
+        for c in custom_pal {
+            if eff_block {
+                out.push_str("\x1b[48;2;${c.0};${c.1};${c.2}m   ")
+            } else {
+                out.push_str("\x1b[38;2;${c.0};${c.1};${c.2}m${sym} ")
+            }
+        }
+        out.push_str(ANSI_RESET)
+        return [out.to_str() ?? ""]
+    }
+    if is_blood && eff_block {
+        let bar = "\x1b[48;2;38;38;38m   \x1b[48;2;153;27;27m   \x1b[48;2;220;38;38m   \x1b[48;2;239;68;68m   \x1b[48;2;248;113;113m   \x1b[48;2;115;115;115m   \x1b[48;2;212;212;212m   \x1b[48;2;255;245;245m   ${ANSI_RESET}"
+        if rows >= 2 {
+            let bar2 = "\x1b[48;2;20;20;20m   \x1b[48;2;78;10;16m   \x1b[48;2;148;18;28m   \x1b[48;2;235;36;52m   \x1b[48;2;255;78;92m   \x1b[48;2;82;82;82m   \x1b[48;2;163;163;163m   \x1b[48;2;255;255;255m   ${ANSI_RESET}"
+            return [bar, bar2]
+        }
+        return [bar]
+    }
+    let r1: std.bytes.Bytes = std.bytes.Bytes.new()
+    let r2: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..8 {
+        if eff_block {
+            r1.push_str("\x1b[${40 + i}m   ")
+            r2.push_str("\x1b[${100 + i}m   ")
+        } else {
+            r1.push_str("\x1b[${30 + i}m${sym} ")
+            r2.push_str("\x1b[${90 + i}m${sym} ")
+        }
+    }
+    r1.push_str(ANSI_RESET)
+    r2.push_str(ANSI_RESET)
+    if rows >= 2 { [r1.to_str() ?? "", r2.to_str() ?? ""] } else { [r1.to_str() ?? ""] }
+}
+
+priv fn format_progress_bar(pct: u64, width: u64, style: str, fill_col: str, dim_col: str, use_color: bool) -> str {
+    let w = std.num.clamp(width, 4, 40)
+    let p = std.num.min(pct, 100)
+    let st = std.text.ascii_lower_str(style.trim())
+    if st == "smooth" || st == "gradient" {
+        let partials: [str; 8] = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"]
+        let eighths = (p * w * 8 + 50) / 100
+        let full = std.num.min(eighths / 8, w)
+        let rem8 = if full < w { eighths % 8 } else { 0 }
+        let partial_s = if full < w && rem8 > 0 { partials[rem8] } else { "" }
+        let filled_cells = if rem8 > 0 { full + 1 } else { full }
+        let empty = if w > filled_cells { w - filled_cells } else { 0 }
+        if st == "gradient" && use_color {
+            let stops: Vec<(u8, u8, u8)> = [(74, 222, 128), (250, 204, 21), (239, 68, 68)]
+            let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 20)
+            for i in 0..full {
+                let t = if w > 1 { i.to_f64() / (w - 1).to_f64() } else { 0.0 }
+                let (cr, cg, cb) = sample_gradient(stops, t)
+                out.push_str("\x1b[38;2;${cr};${cg};${cb}m█")
+            }
+            if !partial_s.is_empty() {
+                let t = if w > 1 { full.to_f64() / (w - 1).to_f64() } else { 0.0 }
+                let (cr, cg, cb) = sample_gradient(stops, t)
+                out.push_str("\x1b[38;2;${cr};${cg};${cb}m${partial_s}")
+            }
+            if empty > 0 {
+                out.push_str("${dim_col}${repeat_str("░", empty)}")
+            }
+            out.push_str(ANSI_RESET)
+            return out.to_str() ?? ""
+        }
+        let body = "${repeat_str("█", full)}${partial_s}"
+        return if use_color {
+            "${fill_col}${body}${dim_col}${repeat_str("░", empty)}${ANSI_RESET}"
+        } else {
+            "[${body}${repeat_str("░", empty)}]"
+        }
+    }
+    let filled = (p * w + 50) / 100
+    let (fc, ec) = match st {
+        "line" => ("━", "─")
+        "dots" => ("●", "○")
+        "ascii" => ("#", "-")
+        _ => ("█", "░")
+    }
+    let empty = if w > filled { w - filled } else { 0 }
+    if use_color {
+        "${fill_col}${repeat_str(fc, filled)}${dim_col}${repeat_str(ec, empty)}${ANSI_RESET}"
+    } else {
+        "[${repeat_str(fc, filled)}${repeat_str(ec, empty)}]"
+    }
+}
+
+priv fn unit_to_mib(unit: str) -> f64 {
+    let u = std.text.ascii_upper_str(unit.trim())
+    if u.starts_with("K") { 1.0 / 1024.0 }
+    else if u.starts_with("M") { 1.0 }
+    else if u.starts_with("G") { 1024.0 }
+    else if u.starts_with("T") { 1048576.0 }
+    else { 1.0 }
+}
+
+priv fn parse_float_pair_pct(value: str) -> Option<u64> {
+    let .Some((lhs, rhs)) = split_once_pair(value, "/") else { return .None }
+    let ltoks = std.text.split_whitespace(lhs.trim())
+    let rtoks = std.text.split_whitespace(rhs.trim())
+    if ltoks.is_empty() || rtoks.is_empty() { return .None }
+    let .Ok(used) = try std.num.parse_f64(ltoks[0]) else { return .None }
+    let .Ok(total) = try std.num.parse_f64(rtoks[0]) else { return .None }
+    if total <= 0.0 || used < 0.0 || used.is_nan() || total.is_nan() { return .None }
+    let u_mult: f64 = if ltoks.len() >= 2 { unit_to_mib(ltoks[1]) } else { 1.0 }
+    let t_mult: f64 = if rtoks.len() >= 2 { unit_to_mib(rtoks[1]) } else { 1.0 }
+    let pct = ((used * u_mult) * 100.0) / (total * t_mult)
+    .Some(std.num.min((pct + 0.5).to_u64(), 100))
+}
+
+priv fn extract_percent_for_bar(key: str, value: str) -> Option<u64> {
+    match key {
+        "disk" | "battery" | "cpu_usage" | "brightness" => {
+            if split_once_pair(value, "%") is .Some((before, _)) {
+                let bytes: [u8] = before
+                let start = loop (i: u64 = bytes.len()) {
+                    if i == 0 { break 0 }
+                    let c = bytes[i - 1]
+                    if c >= '0' && c <= '9' { continue(i - 1) } else { break i }
+                }
+                let dv: view str = before[start..bytes.len()]
+                if parse_u64_prefix(dv.to_owned()) is .Some(p) {
+                    return .Some(std.num.min(p, 100))
+                }
+            }
+            .None
+        }
+        "temp" => {
+            let trimmed = value.trim()
+            let num_str: Option<str> = if split_once_pair(trimmed, "°C") is .Some((before, _)) {
+                .Some(before.trim())
+            } else if split_once_pair(trimmed, "C") is .Some((before, _)) {
+                .Some(before.trim())
+            } else {
+                .None
+            }
+            let raw = num_str?
+            let .Ok(t) = try std.num.parse_f64(raw) else { return .None }
+            if t < 0.0 || t.is_nan() { return .None }
+            .Some(std.num.min((t + 0.5).to_u64(), 100))
+        }
+        "memory" | "swap" => parse_float_pair_pct(value)
+        _ => .None
+    }
+}
+
+priv fn border_chars(style: str) -> BorderChars {
+    match std.text.ascii_lower_str(style.trim()) {
+        "light" | "single" => BorderChars { tl: "┌", t: "─", tr: "┐", r: "│", br: "┘", b: "─", bl: "└", l: "│" }
+        "heavy" | "thick" => BorderChars { tl: "┏", t: "━", tr: "┓", r: "┃", br: "┛", b: "━", bl: "┗", l: "┃" }
+        "double" => BorderChars { tl: "╔", t: "═", tr: "╗", r: "║", br: "╝", b: "═", bl: "╚", l: "║" }
+        "dashed" | "dots" => BorderChars { tl: "┌", t: "╌", tr: "┐", r: "┆", br: "┘", b: "╌", bl: "└", l: "┆" }
+        "brackets" => BorderChars { tl: "[", t: "─", tr: "]", r: "│", br: "]", b: "─", bl: "[", l: "│" }
+        "block" => BorderChars { tl: "█", t: "▀", tr: "█", r: "█", br: "█", b: "▄", bl: "█", l: "█" }
+        "ascii" => BorderChars { tl: "+", t: "-", tr: "+", r: "|", br: "+", b: "-", bl: "+", l: "|" }
+        _ => BorderChars { tl: "╭", t: "─", tr: "╮", r: "│", br: "╯", b: "─", bl: "╰", l: "│" }
+    }
+}
+
+priv fn wrap_box(lines: Vec<str>, style: str, title: str, border_color: str, use_color: bool, max_width: u64) -> Vec<str> {
+    if lines.is_empty() { return [] }
+    let ch = border_chars(style)
+    let max_content_w: u64 = 0
+    for line in lines {
+        let lw = visible_width(line)
+        if lw > max_content_w { max_content_w = lw }
+    }
+    let eff_title = title.clone()
+    if max_width > 0 {
+        let cap = if max_width > 4 { max_width - 4 } else { 1 }
+        if max_content_w > cap { max_content_w = cap }
+        if !eff_title.is_empty() {
+            let tcap = if cap > 4 { cap - 4 } else { 1 }
+            if visible_width(eff_title) > tcap {
+                eff_title = truncate_visible(eff_title, tcap)
+            }
+        }
+    }
+    if !eff_title.is_empty() {
+        let tw = visible_width(eff_title) + 4
+        if tw > max_content_w { max_content_w = tw }
+    }
+    let inner_w = max_content_w + 2
+    let bc = if use_color { border_color } else { "" }
+    let rs = if use_color { ANSI_RESET } else { "" }
+    let bd = if use_color { ANSI_BOLD } else { "" }
+    let out: Vec<str> = []
+
+    if !eff_title.is_empty() {
+        let tw = visible_width(eff_title)
+        let rem = if inner_w > tw + 4 { inner_w - (tw + 4) } else { 0 }
+        out.push("${bc}${ch.tl}${ch.t}${ch.t} ${bd}${eff_title}${rs}${bc} ${repeat_str(ch.t, rem)}${ch.tr}${rs}")
+    } else {
+        out.push("${bc}${ch.tl}${repeat_str(ch.t, inner_w)}${ch.tr}${rs}")
+    }
+    for line in lines {
+        let fitted = if max_width > 0 && visible_width(line) > max_content_w {
+            truncate_visible(line, max_content_w)
+        } else {
+            line.clone()
+        }
+        let lw = visible_width(fitted)
+        let pad = if max_content_w > lw { repeat_str(" ", max_content_w - lw) } else { "" }
+        out.push("${bc}${ch.l}${rs} ${fitted}${pad} ${bc}${ch.r}${rs}")
+    }
+    out.push("${bc}${ch.bl}${repeat_str(ch.b, inner_w)}${ch.br}${rs}")
+    out
+}
+
+/// Renders the telemetry info card lines, optionally bordered and clamped to `opts.max_width`.
+priv fn render_card_lines(header: Option<str>, entries: Vec<Entry>, theme: Theme, opts: CardOptions) -> Vec<str> {
+    let lines: Vec<str> = []
+    let bd = if opts.use_color { ANSI_BOLD } else { "" }
+    let dm = if opts.use_color { theme.dim } else { "" }
+    let rs = if opts.use_color { ANSI_RESET } else { "" }
+    let ac = if opts.use_color { theme.accent } else { "" }
+    let lc = if opts.use_color { theme.label } else { "" }
+    let ic = if opts.use_color { theme.icon } else { "" }
+    let sc = if opts.use_color { theme.separator } else { "" }
+    let vc = if opts.use_color { theme.value } else { "" }
+    let ppos = std.text.ascii_lower_str(opts.palette_position.trim())
+    let pal_lines: Vec<str> = if opts.show_palette && opts.use_color && ppos != "none" {
+        build_palette_lines(opts.use_color, theme.name == "blood", opts.palette_block, opts.palette_symbol, opts.palette_rows, opts.image_palette, opts.palette_style)
+    } else {
+        []
+    }
+
+    if ppos == "top" && !pal_lines.is_empty() {
+        for pl in pal_lines { lines.push(pl.clone()) }
+        lines.push("")
+    }
+
+    if header is .Some(h) && !h.is_empty() {
+        let hs = std.text.ascii_lower_str(opts.header_style.trim())
+        let hw = visible_width(h)
+        match hs {
+            "plain" => lines.push("${bd}${ac}${h}${rs}")
+            "pill" => {
+                if opts.use_color {
+                    let pill_bg = match ansi_to_rgb_tuple(theme.accent) {
+                        .Some((r, g, b)) => "\x1b[48;2;${r};${g};${b}m\x1b[38;2;18;18;20m"
+                        .None => "\x1b[7m"
+                    }
+                    lines.push("${bd}${pill_bg} ${h} ${rs}")
+                } else {
+                    lines.push("[ ${h} ]")
+                }
+            }
+            "gradient" => {
+                if opts.use_color {
+                    let s0 = ansi_to_rgb_tuple(theme.accent) ?? (255, 78, 92)
+                    let s1 = ansi_to_rgb_tuple(theme.label) ?? (220, 38, 38)
+                    let s2 = ansi_to_rgb_tuple(theme.value) ?? (255, 245, 245)
+                    let gl = apply_gradient_lines([h.clone()], [s0, s1, s2], "h")
+                    lines.push("${bd}${gl[0]}${rs}")
+                } else {
+                    lines.push(h.clone())
+                }
+                lines.push("${dm}${repeat_str("─", hw)}${rs}")
+            }
+            _ => {
+                lines.push("${bd}${ac}${h}${rs}")
+                lines.push("${dm}${repeat_str("─", hw)}${rs}")
+            }
+        }
+    }
+
+    let label_w: u64 = 0
+    for e in entries {
+        if e.key == "break" || e.key == "divider" { continue }
+        let icon_w: u64 = if opts.use_icons && !e.icon.is_empty() {
+            visible_width(e.icon) + 1
+        } else {
+            0
+        }
+        let lw: u64 = if opts.icon_only || e.hide_label { 0 } else { visible_width(e.label) }
+        let w = lw + icon_w
+        if w > label_w { label_w = w }
+    }
+
+    let sep = opts.separator.trim()
+    for e in entries {
+        if e.key == "break" {
+            lines.push("")
+            continue
+        }
+        if e.key == "divider" {
+            let dcol = if opts.use_color {
+                if !e.color.trim().is_empty() { resolve_color(e.color) } else { dm }
+            } else {
+                ""
+            }
+            if !e.value.is_empty() {
+                lines.push("${dcol}─── ${e.value} ───${rs}")
+            } else {
+                lines.push("${dcol}${repeat_str("─", 24)}${rs}")
+            }
+            continue
+        }
+        let e_ic = if opts.use_color && !e.color.trim().is_empty() { resolve_color(e.color) } else { ic }
+        let e_lc = if opts.use_color && !e.color.trim().is_empty() { resolve_color(e.color) } else { lc }
+        let bar_pct = extract_percent_for_bar(e.key, e.value)
+        let thresh_col: Option<str> = if opts.threshold_colors && opts.use_color {
+            match bar_pct {
+                .Some(p) => .Some(threshold_ansi_color(e.key, p))
+                .None => .None
+            }
+        } else {
+            .None
+        }
+        let e_vc_ov: Option<str> = if opts.use_color && !e.value_color.trim().is_empty() {
+            .Some(resolve_color(e.value_color))
+        } else if thresh_col is .Some(tc) {
+            .Some(tc.clone())
+        } else {
+            .None
+        }
+        let e_vr = if opts.use_color && (!e.value_color.trim().is_empty() || thresh_col.is_some() || !theme.value.is_empty()) { ANSI_RESET } else { "" }
+
+        let icon_s = if opts.use_icons && !e.icon.is_empty() {
+            "${e.icon} "
+        } else {
+            ""
+        }
+        let lbl_text = if opts.icon_only || e.hide_label { "" } else { e.label.clone() }
+        if lbl_text.is_empty() && icon_s.is_empty() {
+            if e_vc_ov is .Some(ov) {
+                lines.push("${ov}${e.value}${e_vr}")
+            } else {
+                lines.push("${vc}${e.value}${e_vr}")
+            }
+            continue
+        }
+        let cur_w = visible_width(icon_s) + visible_width(lbl_text)
+        let pad = if label_w > cur_w { repeat_str(" ", label_w - cur_w) } else { "" }
+        let icon_part = if icon_s.is_empty() { "" } else { "${e_ic}${icon_s}${rs}" }
+        let lbl_part = if lbl_text.is_empty() { "" } else { "${bd}${e_lc}${lbl_text}${rs}" }
+        let want_bar = match e.bar_override {
+            .Some(b) => b
+            .None => opts.show_bars
+        }
+        let bw = if e.bar_width > 0 { e.bar_width } else { opts.bar_width }
+        let bs = if !e.bar_style.trim().is_empty() { e.bar_style } else { opts.bar_style }
+        let bar_fill_col = match thresh_col {
+            .Some(tc) => tc
+            .None => theme.accent
+        }
+        let bar_suffix = if want_bar {
+            match bar_pct {
+                .Some(pct) => " ${format_progress_bar(pct, bw, bs, bar_fill_col, theme.dim, opts.use_color)}"
+                .None => ""
+            }
+        } else {
+            ""
+        }
+        if sep.is_empty() {
+            if e_vc_ov is .Some(ov) {
+                lines.push("${icon_part}${lbl_part}${pad}  ${ov}${e.value}${e_vr}${bar_suffix}")
+            } else {
+                lines.push("${icon_part}${lbl_part}${pad}  ${vc}${e.value}${e_vr}${bar_suffix}")
+            }
+        } else {
+            if e_vc_ov is .Some(ov) {
+                lines.push("${icon_part}${lbl_part}${pad} ${sc}${sep}${rs} ${ov}${e.value}${e_vr}${bar_suffix}")
+            } else {
+                lines.push("${icon_part}${lbl_part}${pad} ${sc}${sep}${rs} ${vc}${e.value}${e_vr}${bar_suffix}")
+            }
+        }
+    }
+
+    if ppos != "top" && !pal_lines.is_empty() {
+        lines.push("")
+        for pl in pal_lines { lines.push(pl.clone()) }
+    }
+
+    if opts.use_border {
+        let bcol = if opts.border_color.trim().is_empty() { theme.border } else { resolve_color(opts.border_color) }
+        wrap_box(lines, opts.border_style, opts.border_title, bcol, opts.use_color, opts.max_width)
+    } else if opts.max_width > 0 {
+        let clamped: Vec<str> = []
+        for line in lines {
+            clamped.push(truncate_visible(line, opts.max_width))
+        }
+        clamped
+    } else {
+        lines
+    }
+}
+
+/// Joins logo lines (LEFT) and card lines (RIGHT), always vertically centered.
+priv fn compose_side_by_side(logo_lines: Vec<str>, logo_w: u64, card_lines: Vec<str>, gap: u64) -> str {
+    let lh = logo_lines.len()
+    let ch = card_lines.len()
+    let rows = std.num.max(lh, ch)
+    if rows == 0 { return "" }
+    let l_off = if rows > lh { (rows - lh) / 2 } else { 0 }
+    let c_off = if rows > ch { (rows - ch) / 2 } else { 0 }
+    let spacer = repeat_str(" ", gap)
+    let blank_l = repeat_str(" ", logo_w)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(rows * 96)
+    for i in 0..rows {
+        if lh > 0 {
+            if i >= l_off && i - l_off < lh {
+                let lv = logo_lines[i - l_off]
+                let lw = visible_width(lv)
+                out.push_str(lv)
+                if logo_w > lw {
+                    out.push_str(repeat_str(" ", logo_w - lw))
+                }
+            } else {
+                out.push_str(blank_l)
+            }
+            out.push_str(spacer)
+        }
+        if i >= c_off && i - c_off < ch {
+            out.push_str(card_lines[i - c_off])
+        }
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}
+
+/// Joins card lines (LEFT) and logo lines (RIGHT), always vertically centered.
+priv fn compose_logo_right(logo_lines: Vec<str>, logo_w: u64, card_lines: Vec<str>, gap: u64) -> str {
+    let lh = logo_lines.len()
+    let ch = card_lines.len()
+    let rows = std.num.max(lh, ch)
+    if rows == 0 { return "" }
+    let card_w: u64 = 0
+    for cl in card_lines {
+        let w = visible_width(cl)
+        if w > card_w { card_w = w }
+    }
+    let l_off = if rows > lh { (rows - lh) / 2 } else { 0 }
+    let c_off = if rows > ch { (rows - ch) / 2 } else { 0 }
+    let spacer = repeat_str(" ", gap)
+    let blank_c = repeat_str(" ", card_w)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(rows * 96)
+    for i in 0..rows {
+        if i >= c_off && i - c_off < ch {
+            let cv = card_lines[i - c_off]
+            let cw = visible_width(cv)
+            out.push_str(cv)
+            if card_w > cw { out.push_str(repeat_str(" ", card_w - cw)) }
+        } else {
+            out.push_str(blank_c)
+        }
+        if lh > 0 {
+            out.push_str(spacer)
+            if i >= l_off && i - l_off < lh {
+                out.push_str(logo_lines[i - l_off])
+            }
+        }
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}
+
+/// Available horizontal content width after reserving outer margin when not centered.
+priv fn calc_content_cols(term_cols: u64, padding: u64, center: bool) -> u64 {
+    if term_cols == 0 { return 0 }
+    if center { return term_cols }
+    let pad = std.num.min(padding, term_cols / 4)
+    if term_cols > pad { term_cols - pad } else { 1 }
+}
+
+/// Measures the untruncated horizontal width of the info card.
+priv fn measure_natural_card_width(header: Option<str>, entries: Vec<Entry>, opts: CardOptions) -> u64 {
+    let measure_opts = card_opts_with_width(opts, 0)
+    measure_opts.use_color = false
+    let lines = render_card_lines(header, entries, get_theme("blood", ""), measure_opts)
+    let max_w: u64 = 0
+    for line in lines {
+        let w = visible_width(line)
+        if w > max_w { max_w = w }
+    }
+    max_w
+}
+
+/// Adapts image dimensions and placement so narrow split panes never wrap or slice Kitty images.
+priv fn plan_image_layout(
+    req_w: u64,
+    req_h: u64,
+    term_cols: u64,
+    term_rows: u64,
+    padding: u64,
+    center: bool,
+    logo_pos: str,
+    natural_card_w: u64,
+) -> (u64, u64, str) {
+    let pos = std.text.ascii_lower_str(logo_pos.trim())
+    let eff_h: u64 = if term_rows > 4 {
+        std.num.min(req_h, term_rows - 2)
+    } else {
+        req_h
+    }
+    let avail = calc_content_cols(term_cols, padding, center)
+    if avail == 0 {
+        return (req_w, eff_h, pos)
+    }
+    if pos == "none" || pos == "hidden" {
+        return (req_w, eff_h, pos)
+    }
+    if pos == "top" || pos == "bottom" {
+        let w = std.num.min(req_w, std.num.max(avail, 1))
+        return (w, eff_h, pos)
+    }
+    let gap: u64 = 3
+    let desired_card: u64 = if natural_card_w > 0 { std.num.max(natural_card_w, 36) } else { 36 }
+    if req_w + gap + desired_card <= avail {
+        return (req_w, eff_h, pos)
+    }
+    if natural_card_w > 0 && avail > gap + desired_card && avail - gap - desired_card >= 20 {
+        let fit_w = std.num.min(req_w, avail - gap - desired_card)
+        return (fit_w, eff_h, pos)
+    }
+    if avail >= 51 {
+        let cap_w: u64 = if natural_card_w > 0 { std.num.min(req_w, 20) } else { req_w }
+        let shrunk = std.num.clamp(avail - gap - 34, 14, cap_w)
+        return (shrunk, eff_h, pos)
+    }
+    let top_w = std.num.min(req_w, std.num.max(avail, 1))
+    (top_w, eff_h, "top")
+}
+
+/// Wraps TTY output with DECAWM off/on (`CSI ?7l`/`?7h`) so terminal auto-wrap cannot slice images.
+priv fn wrap_nowrap_tty(s: str, is_tty: bool) -> str {
+    if is_tty { "\x1b[?7l${s}\x1b[?7h" } else { s.clone() }
+}
+
+/// Wraps TTY output with DEC 2026 synchronized update markers to avoid flicker/tearing.
+priv fn wrap_sync_tty(s: str, is_tty: bool) -> str {
+    if is_tty { "\x1b[?2026h${s}\x1b[?2026l" } else { s.clone() }
+}
+
+/// Applies outer horizontal padding or centers the full block, never exceeding `term_cols`.
+priv fn apply_horizontal_layout(text: str, term_cols: u64, padding: u64, center: bool) -> str {
+    if text.is_empty() { return "" }
+    let max_w: u64 = 0
+    for line in text.lines() {
+        let w = visible_width(line)
+        if w > max_w { max_w = w }
+    }
+    let pad_n: u64 = if term_cols > 0 && max_w >= term_cols {
+        0
+    } else if center {
+        if term_cols > max_w { (term_cols - max_w) / 2 } else { 0 }
+    } else if padding > 0 {
+        if term_cols > 0 {
+            let cap = std.num.min(term_cols / 4, term_cols - max_w)
+            std.num.min(padding, cap)
+        } else {
+            padding
+        }
+    } else {
+        0
+    }
+    if pad_n == 0 { return text.clone() }
+    let prefix = repeat_str(" ", pad_n)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(text.len() + 64)
+    for line in text.lines() {
+        out.push_str(prefix)
+        out.push_str(line)
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}
+
+priv fn prepend_banner_lines(banner_lines: Vec<str>, card_lines: Vec<str>) -> Vec<str> {
+    let combined: Vec<str> = []
+    for bl in banner_lines { combined.push(bl.clone()) }
+    if !banner_lines.is_empty() && !card_lines.is_empty() {
+        combined.push("")
+    }
+    for cl in card_lines { combined.push(cl.clone()) }
+    combined
+}
+
+priv fn clamp_output_lines(text: str, max_cols: u64) -> str {
+    if max_cols == 0 { return text.clone() }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(text.len() + 16)
+    for line in text.lines() {
+        out.push_str(truncate_visible(line, max_cols))
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}
+
+priv fn apply_vertical_center(text: str, term_rows: u64, vcenter: bool) -> str {
+    if !vcenter || term_rows == 0 || text.is_empty() { return text.clone() }
+    let line_count = text.lines().len()
+    if term_rows <= line_count + 2 { return text.clone() }
+    let pad_rows = (term_rows - line_count - 2) / 2
+    if pad_rows == 0 { return text.clone() }
+    "${repeat_str("\n", pad_rows)}${text}"
+}
+
+priv fn card_opts_with_width(opts: CardOptions, max_width: u64) -> CardOptions {
+    CardOptions {
+        use_color: opts.use_color
+        use_icons: opts.use_icons
+        icon_only: opts.icon_only
+        header_style: opts.header_style.clone()
+        separator: opts.separator.clone()
+        show_palette: opts.show_palette
+        palette_block: opts.palette_block
+        palette_symbol: opts.palette_symbol.clone()
+        palette_rows: opts.palette_rows
+        palette_position: opts.palette_position.clone()
+        palette_style: opts.palette_style.clone()
+        use_border: opts.use_border
+        border_style: opts.border_style.clone()
+        border_color: opts.border_color.clone()
+        border_title: opts.border_title.clone()
+        show_bars: opts.show_bars
+        bar_width: opts.bar_width
+        bar_style: opts.bar_style.clone()
+        threshold_colors: opts.threshold_colors
+        image_palette: opts.image_palette.clone()
+        max_width
+    }
+}
+
+/// Parses comma-separated gradient stops (`#RRGGBB` or color names).
+priv fn parse_gradient_stops(spec: str) -> Vec<(u8, u8, u8)> {
+    let out: Vec<(u8, u8, u8)> = []
+    for raw in spec.split(",") {
+        let t = raw.trim()
+        if t.is_empty() { continue }
+        if parse_hex_rgb(t) is .Some(rgb_t) {
+            out.push(rgb_t)
+        } else {
+            let named: Option<(u8, u8, u8)> = match std.text.ascii_lower_str(t) {
+                "red" => .Some((239, 68, 68))
+                "crimson" => .Some((220, 38, 38))
+                "green" => .Some((74, 222, 128))
+                "yellow" => .Some((250, 204, 21))
+                "blue" => .Some((96, 165, 250))
+                "cyan" => .Some((34, 211, 238))
+                "magenta" | "purple" => .Some((192, 132, 252))
+                "pink" => .Some((244, 114, 182))
+                "orange" => .Some((251, 146, 60))
+                "white" => .Some((255, 245, 245))
+                "black" => .Some((30, 30, 30))
+                _ => .None
+            }
+            if named is .Some(c) { out.push(c) }
+        }
+    }
+    out
+}
+
+priv fn sample_gradient(stops: Vec<(u8, u8, u8)>, t_raw: f64) -> (u8, u8, u8) {
+    if stops.is_empty() { return (239, 68, 68) }
+    if stops.len() == 1 { return stops[0] }
+    let t = std.num.clamp(t_raw, 0.0, 1.0)
+    let segs = (stops.len() - 1).to_f64()
+    let pos = t * segs
+    let idx = std.num.min(pos.to_u64(), stops.len() - 2)
+    let local = pos - idx.to_f64()
+    let a = stops[idx]
+    let b = stops[idx + 1]
+    let r = a.0.to_f64() + (b.0.to_f64() - a.0.to_f64()) * local
+    let g = a.1.to_f64() + (b.1.to_f64() - a.1.to_f64()) * local
+    let bl = a.2.to_f64() + (b.2.to_f64() - a.2.to_f64()) * local
+    (
+        std.num.clamp((r + 0.5).to_u64(), 0, 255).to_u8(),
+        std.num.clamp((g + 0.5).to_u64(), 0, 255).to_u8(),
+        std.num.clamp((bl + 0.5).to_u64(), 0, 255).to_u8(),
+    )
+}
+
+priv fn strip_ansi_str(s: str) -> str {
+    let bytes: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len())
+    loop (idx: u64 = 0) {
+        if idx >= bytes.len() { break () }
+        if bytes[idx] == 0x1b {
+            continue(skip_ansi_at(bytes, idx))
+        }
+        out.push_byte(bytes[idx])
+        continue(idx + 1)
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Applies a multi-stop TrueColor gradient (`h`, `v`, or `d`) across non-space ASCII logo glyphs.
+priv fn apply_gradient_lines(lines: Vec<str>, stops: Vec<(u8, u8, u8)>, dir: str) -> Vec<str> {
+    if stops.len() < 2 || lines.is_empty() { return lines.clone() }
+    let d = std.text.ascii_lower_str(dir.trim())
+    let plain: Vec<str> = []
+    let max_w: u64 = 0
+    for l in lines {
+        let s = strip_ansi_str(l)
+        let w = visible_width(s)
+        if w > max_w { max_w = w }
+        plain.push(s)
+    }
+    let h = plain.len()
+    let out: Vec<str> = []
+    for yi in 0..h {
+        let bytes: [u8] = plain[yi]
+        let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() * 6 + 16)
+        let vt: f64 = if h > 1 { yi.to_f64() / (h - 1).to_f64() } else { 0.0 }
+        let wrote_esc = false
+        loop (idx: u64 = 0, col: u64 = 0) {
+            if idx >= bytes.len() { break () }
+            let (_, blen) = decode_utf8_at(bytes, idx)
+            if blen == 1 && bytes[idx] == ' ' {
+                buf.push_byte(' ')
+                continue(idx + 1, col + 1)
+            }
+            let ht: f64 = if max_w > 1 { col.to_f64() / (max_w - 1).to_f64() } else { 0.0 }
+            let t: f64 = if d == "v" || d == "vertical" {
+                vt
+            } else if d == "d" || d == "diag" || d == "diagonal" {
+                (ht + vt) * 0.5
+            } else {
+                ht
+            }
+            let c = sample_gradient(stops, t)
+            buf.push_str("\x1b[38;2;${c.0};${c.1};${c.2}m")
+            wrote_esc = true
+            for k in idx..(idx + blen) { buf.push_byte(bytes[k]) }
+            continue(idx + blen, col + 1)
+        }
+        if wrote_esc { buf.push_str(ANSI_RESET) }
+        out.push(buf.to_str() ?? plain[yi].clone())
+    }
+    out
+}
+
+/// Returns green / yellow / red ANSI foreground based on percentage (inverted for `battery`).
+priv fn threshold_ansi_color(key: str, pct: u64) -> str {
+    if key == "battery" {
+        if pct <= 20 { rgb(239, 68, 68) }
+        else if pct <= 49 { rgb(250, 204, 21) }
+        else { rgb(74, 222, 128) }
+    } else {
+        if pct >= 85 { rgb(239, 68, 68) }
+        else if pct >= 60 { rgb(250, 204, 21) }
+        else { rgb(74, 222, 128) }
+    }
+}
+
+priv fn expand_inline_style_tags(s: str, use_color: bool) -> str {
+    if !s.contains("{#") { return s.clone() }
+    let bytes: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 16)
+    loop (i: u64 = 0) {
+        if i >= bytes.len() { break () }
+        if bytes[i] == '{' && i + 1 < bytes.len() && bytes[i + 1] == '#' {
+            let end_pos = loop (j: u64 = i + 2) {
+                if j >= bytes.len() { break 0 }
+                if bytes[j] == '}' { break j }
+                continue(j + 1)
+            }
+            if end_pos > i + 2 {
+                let tv: view str = s[(i + 2)..end_pos]
+                let tag = std.text.ascii_lower_str(tv.trim())
+                if use_color {
+                    if tag == "reset" || tag == "r" {
+                        out.push_str(ANSI_RESET)
+                    } else if tag == "bold" || tag == "b" {
+                        out.push_str(ANSI_BOLD)
+                    } else if tag == "dim" {
+                        out.push_str("\x1b[2m")
+                    } else if parse_hex_rgb("#${tag}") is .Some((cr, cg, cb)) {
+                        out.push_str("\x1b[38;2;${cr};${cg};${cb}m")
+                    }
+                }
+                continue(end_pos + 1)
+            }
+        }
+        out.push_byte(bytes[i])
+        continue(i + 1)
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn lua_quote_str(s: str) -> str {
+    let esc = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+    "\"${esc}\""
+}
+
+/// Context passed into `apply_smart_format`.
+priv struct FormatCtx {
+    value: str
+    label: str
+    key: str
+}
+
+/// Evaluates smart format strings: `{value}`/`{}`, `{label}`, `{key}`, `{?var}...{?}`,
+/// `{/var}yes{:}no{/}`, `{#RRGGBB}`/`{#reset}`/`{#bold}`/`{#dim}`, and optional sandboxed `lua:`.
+priv fn apply_smart_format(fmt: str, fctx: FormatCtx, use_color: bool) -> str needs { SysInfoFfi } {
+    let value = fctx.value
+    let label = fctx.label
+    let key = fctx.key
+    if fmt.starts_with("lua:") {
+        let code_v: view str = fmt[4..]
+        let code = code_v.trim()
+        if !code.is_empty() {
+            let script = "os=nil io=nil dofile=nil loadfile=nil package=nil value=${lua_quote_str(value)} label=${lua_quote_str(label)} key=${lua_quote_str(key)} local __r = (function() return ${code} end)() if __r ~= nil then print(tostring(__r)) end"
+            let res: Option<str> = match run_cmd_timeout(["lua", "-e", script.clone()], 250) {
+                .Some(o) => .Some(o)
+                .None => run_cmd_timeout(["luajit", "-e", script], 250)
+            }
+            if res is .Some(out) {
+                let t = out.trim()
+                if !t.is_empty() { return expand_inline_style_tags(t, use_color) }
+            }
+        }
+        return value.clone()
+    }
+    let work = fmt.clone()
+    // Conditional presence blocks: {?value}...{?}
+    for pair in [("value", value.clone()), ("label", label.clone()), ("key", key.clone())] {
+        let open_tok = "{?${pair.0}}"
+        loop () {
+            let .Some((before, rest)) = split_once_pair(work, open_tok) else { break () }
+            let .Some((inner, after)) = split_once_pair(rest, "{?}") else { break () }
+            work = if pair.1.is_empty() {
+                "${before}${after}"
+            } else {
+                "${before}${inner}${after}"
+            }
+            continue()
+        }
+        let alt_tok = "{/${pair.0}}"
+        loop () {
+            let .Some((before, rest)) = split_once_pair(work, alt_tok) else { break () }
+            let .Some((body, after)) = split_once_pair(rest, "{/}") else { break () }
+            let (yes_part, no_part) = match split_once_pair(body, "{:}") {
+                .Some((y, n)) => (y, n)
+                .None => (body, "")
+            }
+            work = if pair.1.is_empty() {
+                "${before}${no_part}${after}"
+            } else {
+                "${before}${yes_part}${after}"
+            }
+            continue()
+        }
+    }
+    let substituted = work
+        .replace("{value}", value)
+        .replace("{}", value)
+        .replace("{label}", label)
+        .replace("{key}", key)
+    expand_inline_style_tags(substituted, use_color)
+}
+
+/// Renders a compact Unicode sparkline (`▁▂▃▄▅▆▇█`) for live telemetry rings.
+priv fn render_sparkline(samples: Vec<u64>, max_val: u64, width: u64, color: str, use_color: bool) -> str {
+    let glyphs: [str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+    let w = std.num.max(width, 1)
+    let eff_max: u64 = if max_val > 0 { max_val } else {
+        let m: u64 = 1
+        for s in samples { if s > m { m = s } }
+        m
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 4 + 16)
+    if use_color && !color.is_empty() { out.push_str(color) }
+    let start: u64 = if samples.len() > w { samples.len() - w } else { 0 }
+    let pad: u64 = if samples.len() < w { w - samples.len() } else { 0 }
+    for _ in 0..pad { out.push_str(glyphs[0]) }
+    for i in start..samples.len() {
+        let v = std.num.min(samples[i], eff_max)
+        let idx = std.num.min((v * 7) / eff_max, 7)
+        out.push_str(glyphs[idx])
+    }
+    if use_color && !color.is_empty() { out.push_str(ANSI_RESET) }
+    out.to_str() ?? ""
+}
+
+/// Composes ASCII art and telemetry card side-by-side (vertically centered) or stacked when narrow.
+priv fn compose_with_position(logo_lines: Vec<str>, logo_w: u64, card_lines: Vec<str>, gap: u64, pos: str) -> str {
+    match std.text.ascii_lower_str(pos.trim()) {
+        "right" => compose_logo_right(logo_lines, logo_w, card_lines, gap)
+        "top" => compose_side_by_side([], 0, prepend_banner_lines(logo_lines, card_lines), 0)
+        "bottom" => compose_side_by_side([], 0, prepend_banner_lines(card_lines, logo_lines), 0)
+        "none" | "hidden" => compose_side_by_side([], 0, card_lines, 0)
+        _ => compose_side_by_side(logo_lines, logo_w, card_lines, gap)
+    }
+}
+
+/// Places the single Blood drop (or selected distro logo) vertically centered beside modules.
+priv fn compose_responsive_fetch(
+    full_logo: Logo,
+    small_logo: Option<Logo>,
+    header: Option<str>,
+    entries: Vec<Entry>,
+    theme: Theme,
+    opts: CardOptions,
+    color_ov: Option<str>,
+    term_cols: u64,
+    logo_pos: str,
+) -> str {
+    let gap: u64 = 3
+    let eff_cols: u64 = if term_cols == 0 { 120 } else { term_cols }
+    let pos = std.text.ascii_lower_str(logo_pos.trim())
+
+    if pos == "none" || pos == "hidden" {
+        let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, term_cols))
+        return clamp_output_lines(compose_side_by_side([], 0, card_lines, 0), term_cols)
+    }
+
+    if full_logo.name == "blood" {
+        let (full_drop, full_dw) = render_logo_lines(blood_banner_full(), opts.use_color, color_ov)
+        if (pos == "top" || pos == "bottom") && eff_cols >= full_dw {
+            let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, term_cols))
+            return clamp_output_lines(compose_with_position(full_drop, full_dw, card_lines, gap, pos), term_cols)
+        }
+        if eff_cols >= full_dw + gap + 42 {
+            let card_max: u64 = if term_cols == 0 { 0 } else { term_cols - full_dw - gap }
+            let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, card_max))
+            return clamp_output_lines(compose_with_position(full_drop, full_dw, card_lines, gap, pos), term_cols)
+        }
+        let (compact_d, compact_dw) = render_logo_lines(blood_banner_compact(), opts.use_color, color_ov)
+        if eff_cols >= compact_dw + gap + 32 && pos != "top" && pos != "bottom" {
+            let card_max: u64 = if term_cols == 0 { 0 } else { term_cols - compact_dw - gap }
+            let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, card_max))
+            return clamp_output_lines(compose_with_position(compact_d, compact_dw, card_lines, gap, pos), term_cols)
+        }
+        let header_lines: Vec<str> = if eff_cols >= 20 {
+            compact_d
+        } else {
+            let (micro_lines, _) = render_logo_lines(blood_banner_micro(), opts.use_color, color_ov)
+            micro_lines
+        }
+        let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, term_cols))
+        let stacked = if pos == "bottom" {
+            prepend_banner_lines(card_lines, header_lines)
+        } else {
+            prepend_banner_lines(header_lines, card_lines)
+        }
+        return clamp_output_lines(compose_side_by_side([], 0, stacked, 0), term_cols)
+    }
+
+    let (full_lines, full_w) = render_logo_lines(full_logo, opts.use_color, color_ov)
+    if (pos == "top" || pos == "bottom") && eff_cols >= full_w {
+        let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, term_cols))
+        return clamp_output_lines(compose_with_position(full_lines, full_w, card_lines, gap, pos), term_cols)
+    }
+    if eff_cols >= full_w + gap + 42 {
+        let card_max: u64 = if term_cols == 0 { 0 } else { term_cols - full_w - gap }
+        let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, card_max))
+        return clamp_output_lines(compose_with_position(full_lines, full_w, card_lines, gap, pos), term_cols)
+    }
+    if small_logo is .Some(sl) {
+        let (sl_lines, sl_w) = render_logo_lines(sl, opts.use_color, color_ov)
+        if eff_cols >= sl_w + gap + 32 {
+            let card_max: u64 = if term_cols == 0 { 0 } else { term_cols - sl_w - gap }
+            let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, card_max))
+            return clamp_output_lines(compose_with_position(sl_lines, sl_w, card_lines, gap, pos), term_cols)
+        }
+    }
+    let header_lines: Vec<str> = match small_logo {
+        .Some(sl) => {
+            let (sl_lines, sl_w) = render_logo_lines(sl, opts.use_color, color_ov)
+            if eff_cols >= sl_w { sl_lines } else { [] }
+        }
+        .None => if eff_cols >= full_w { full_lines } else { [] }
+    }
+    let card_lines = render_card_lines(header, entries, theme, card_opts_with_width(opts, term_cols))
+    let stacked = if header_lines.is_empty() {
+        card_lines
+    } else if pos == "bottom" {
+        prepend_banner_lines(card_lines, header_lines)
+    } else {
+        prepend_banner_lines(header_lines, card_lines)
+    }
+    clamp_output_lines(compose_side_by_side([], 0, stacked, 0), term_cols)
+}
+
+priv fn extract_disk_mount(ev: Entry) -> Option<str> {
+    if ev.label.starts_with("Disk (") && ev.label.ends_with(")") && ev.label.len() > 7 {
+        let m: view str = ev.label[6..(ev.label.len() - 1)]
+        return .Some(m.to_owned())
+    }
+    if rfind_opt(ev.value, " (") is .Some(pos) && ev.value.ends_with(")") && ev.value.len() > pos + 3 {
+        let m: view str = ev.value[(pos + 2)..(ev.value.len() - 1)]
+        if m.starts_with("/") {
+            return .Some(m.to_owned())
+        }
+    }
+    .None
+}
+
+/// Serializes collected telemetry as JSON without duplicate keys, filtering layout markers.
+priv fn render_json(header: Option<str>, entries: Vec<Entry>, logo_name: str) -> str {
+    let filtered: Vec<Entry> = []
+    for e in entries {
+        if e.key == "break" || e.key == "divider" { continue }
+        filtered.push(e.clone())
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(512)
+    out.push_str("{\n")
+    if header is .Some(h) {
+        out.push_str("  \"host_header\": ${json_quote(h)},\n")
+    }
+    out.push_str("  \"logo\": ${json_quote(logo_name)},\n")
+    out.push_str("  \"modules\": {\n")
+    let seen: Map<str, u64> = Map.new()
+    for i in 0..filtered.len() {
+        let .Some(ev) = filtered.get_view(i) else { continue }
+        let base_key = ev.key.clone()
+        let emit_key = if !seen.contains(base_key) {
+            base_key.clone()
+        } else {
+            let disk_cand: Option<str> = if base_key == "disk" {
+                match extract_disk_mount(ev.clone()) {
+                    .Some(mp) => .Some("disk:${mp}")
+                    .None => .None
+                }
+            } else {
+                .None
+            }
+            if disk_cand is .Some(dk) && !seen.contains(dk) {
+                dk.clone()
+            } else {
+                let start_n = if disk_cand.is_some() { 1 } else { 2 }
+                loop (n: u64 = start_n) {
+                    let cand = "${base_key}:${n}"
+                    if !seen.contains(cand) { break cand }
+                    continue(n + 1)
+                }
+            }
+        }
+        seen.insert(emit_key.clone(), 1)
+        out.push_str("    ${json_quote(emit_key)}: { \"label\": ${json_quote(ev.label)}, \"value\": ${json_quote(ev.value)} }")
+        if i + 1 < filtered.len() {
+            out.push_byte(',')
+        }
+        out.push_byte('\n')
+    }
+    out.push_str("  },\n")
+    out.push_str("  \"items\": [\n")
+    for i in 0..filtered.len() {
+        let .Some(ev) = filtered.get_view(i) else { continue }
+        out.push_str("    { \"key\": ${json_quote(ev.key)}, \"label\": ${json_quote(ev.label)}, \"value\": ${json_quote(ev.value)} }")
+        if i + 1 < filtered.len() {
+            out.push_byte(',')
+        }
+        out.push_byte('\n')
+    }
+    out.push_str("  ]\n}\n")
+    out.to_str() ?? "{}\n"
+}
+
+/// Serializes collected telemetry as single-line Waybar/Polybar JSON.
+priv fn render_waybar(header: Option<str>, entries: Vec<Entry>) -> str {
+    let text_parts: Vec<str> = []
+    let tip_lines: Vec<str> = []
+    if header is .Some(h) && !h.is_empty() {
+        tip_lines.push(h.clone())
+    }
+    for e in entries {
+        if e.key == "break" || e.key == "divider" { continue }
+        tip_lines.push("${e.label}: ${e.value}")
+        if e.key == "os" || e.key == "kernel" || e.key == "uptime" || e.key == "memory" {
+            text_parts.push("${e.label} ${e.value}")
+        }
+    }
+    let text = if text_parts.is_empty() { "BloodFetch" } else { std.text.join(text_parts, " | ") }
+    let tip = std.text.join(tip_lines, "\n")
+    "{\"text\": ${json_quote(text)}, \"tooltip\": ${json_quote(tip)}, \"class\": \"bloodfetch\"}\n"
+}

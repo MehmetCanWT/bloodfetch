@@ -1,0 +1,161 @@
+namespace bloodfetch
+
+/// Cached active terminal probe capabilities (`XTVERSION`, `CSI 16 t`, `DA1`, Kitty `a=q`).
+priv struct TermCaps {
+    probed: bool = false
+    xtversion: str = ""
+    cell_w: u64 = 0
+    cell_h: u64 = 0
+    sixel_da1: bool = false
+    kitty_ok: bool = false
+    octant_ready: bool = false
+}
+
+priv const TERM_PROBE_TTL_SECS: u64 = 300
+
+priv fn term_probe_cache_key() -> str needs { std.sys.Env } {
+    let t = env_opt("TERM") ?? ""
+    let tp = env_opt("TERM_PROGRAM") ?? ""
+    let tm = if env_opt("TMUX").is_some() { "1" } else { "0" }
+    let zj = if env_opt("ZELLIJ").is_some() || env_opt("ZELLIJ_SESSION_NAME").is_some() { "1" } else { "0" }
+    "${t}|${tp}|${tm}|${zj}"
+}
+
+priv fn infer_octant_ready(xtversion: str) -> bool needs { std.sys.Env } {
+    let xl = std.text.ascii_lower_str(xtversion)
+    let term = std.text.ascii_lower_str(env_opt("TERM") ?? "")
+    let prog = std.text.ascii_lower_str(env_opt("TERM_PROGRAM") ?? "")
+    if term == "dumb" || term == "linux" { return false }
+    if xl.contains("kitty") || xl.contains("ghostty") || xl.contains("wezterm")
+        || xl.contains("contour") || xl.contains("foot") || xl.contains("rio")
+        || xl.contains("alacritty") || xl.contains("konsole") {
+        return true
+    }
+    if term.contains("kitty") || term.contains("ghostty") || term.contains("foot")
+        || term.contains("alacritty") || term.contains("wezterm") {
+        return true
+    }
+    if prog.contains("ghostty") || prog.contains("wezterm") || prog.contains("rio")
+        || prog.contains("contour") || prog.contains("iterm") {
+        return true
+    }
+    let lang = std.text.ascii_lower_str(env_opt("LC_ALL") ?? env_opt("LANG") ?? "")
+    lang.contains("utf-8") || lang.contains("utf8")
+}
+
+/// Parses a raw combined `XTVERSION` + `CSI 16 t` + Kitty `a=q` + `DA1` terminal reply.
+priv fn parse_term_probe_reply(raw: str) -> TermCaps {
+    let caps = TermCaps { probed: !raw.is_empty() }
+
+    // 1. XTVERSION: ESC P > | <text> ESC \
+    if split_once_pair(raw, "\x1bP>|") is .Some((_, after_xt)) {
+        if split_once_pair(after_xt, "\x1b\\") is .Some((ver, _)) {
+            caps.xtversion = sanitize_cache_val(ver.trim())
+        }
+    }
+
+    // 2. CSI 16 t reply: ESC [ 6 ; <cell_h> ; <cell_w> t
+    if split_once_pair(raw, "\x1b[6;") is .Some((_, after_cs)) {
+        if split_once_pair(after_cs, "t") is .Some((body, _)) {
+            let parts = body.split(";")
+            if parts.len() >= 2 {
+                if parse_u64_prefix(parts[0]) is .Some(ch) { caps.cell_h = ch }
+                if parse_u64_prefix(parts[1]) is .Some(cw) { caps.cell_w = cw }
+            }
+        }
+    }
+
+    // 3. Kitty query reply: ESC _ G i=31 ; OK
+    if raw.contains("\x1b_Gi=31;OK") {
+        caps.kitty_ok = true
+    }
+
+    // 4. DA1: ESC [ ? <params> c (param "4" advertises Sixel)
+    if split_once_pair(raw, "\x1b[?") is .Some((_, after_da)) {
+        if split_once_pair(after_da, "c") is .Some((params, _)) {
+            for p in params.split(";") {
+                if p.trim() == "4" {
+                    caps.sixel_da1 = true
+                    break
+                }
+            }
+        }
+    }
+    caps
+}
+
+priv fn serialize_term_probe_cache(key: str, ts: u64, caps: TermCaps) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(160)
+    out.push_str("v=1\n")
+    out.push_str("key=${sanitize_cache_val(key)}\n")
+    out.push_str("ts=${ts}\n")
+    out.push_str("probed=${caps.probed}\n")
+    out.push_str("xt=${sanitize_cache_val(caps.xtversion)}\n")
+    out.push_str("cw=${caps.cell_w}\n")
+    out.push_str("ch=${caps.cell_h}\n")
+    out.push_str("sixel=${caps.sixel_da1}\n")
+    out.push_str("kitty=${caps.kitty_ok}\n")
+    out.push_str("oct=${caps.octant_ready}\n")
+    out.to_str() ?? ""
+}
+
+priv fn parse_term_probe_cache(raw: str, want_key: str, now_secs: u64) -> Option<TermCaps> {
+    let ver = ""
+    let key = ""
+    let ts: u64 = 0
+    let caps = TermCaps {}
+    for line in raw.lines() {
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        match k {
+            "v" => ver = v
+            "key" => key = v
+            "ts" => if parse_u64_prefix(v) is .Some(n) { ts = n }
+            "probed" => caps.probed = v == "true"
+            "xt" => caps.xtversion = v
+            "cw" => if parse_u64_prefix(v) is .Some(n) { caps.cell_w = n }
+            "ch" => if parse_u64_prefix(v) is .Some(n) { caps.cell_h = n }
+            "sixel" => caps.sixel_da1 = v == "true"
+            "kitty" => caps.kitty_ok = v == "true"
+            "oct" => caps.octant_ready = v == "true"
+            _ => ()
+        }
+    }
+    let ttl_ok = now_secs >= ts && (now_secs - ts) <= TERM_PROBE_TTL_SECS
+    if ver == "1" && key == want_key && ttl_ok {
+        .Some(caps)
+    } else {
+        .None
+    }
+}
+
+priv fn get_term_caps(is_tty: bool, allow_active: bool) -> TermCaps needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    if !is_tty || !std.sys.Stdio.is_tty(0) || is_mosh_env() {
+        return TermCaps { octant_ready: infer_octant_ready("") }
+    }
+    let key = term_probe_cache_key()
+    let now = SysInfoFfi.unix_secs()
+    if cache_dir_path() is .Some(cd) {
+        if read_file_opt(std.path.join(cd, "term_probe")) is .Some(raw) {
+            if parse_term_probe_cache(raw, key, now) is .Some(cached) {
+                return cached
+            }
+        }
+    }
+    if !allow_active {
+        return TermCaps { octant_ready: infer_octant_ready("") }
+    }
+    let buf: Vec<u8> = Vec.filled<u8>(1024, 0)
+    let n = SysInfoFfi.term_probe(25, mut buf.slice_mut(0, 1024))
+    let caps = if n > 0 {
+        let sl: [u8] = buf.view_of()[0..n.to_u64()]
+        parse_term_probe_reply(std.text.from_utf8_lossy(sl))
+    } else {
+        TermCaps {}
+    }
+    caps.octant_ready = infer_octant_ready(caps.xtversion)
+    if cache_dir_path() is .Some(cd) {
+        ensure_dir_chain(cd)
+        write_text_atomic(std.path.join(cd, "term_probe"), serialize_term_probe_cache(key, now, caps))
+    }
+    caps
+}

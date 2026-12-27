@@ -1,0 +1,466 @@
+namespace bloodfetch
+
+// ============================================================================
+// Shell completions, init snippets, safe hook installer, --theme-preview,
+// and --logo-grid gallery.
+// ============================================================================
+
+priv const HOOK_START: str = "# >>> bloodfetch hook >>>"
+priv const HOOK_END: str = "# <<< bloodfetch hook <<<"
+
+priv fn render_completions(shell: str) -> Result<str, str> {
+    match std.text.ascii_lower_str(shell.trim()) {
+        "fish" => .Ok("""
+complete -c bloodfetch -s c -l config -d 'Path to config file' -r
+complete -c bloodfetch -s l -l logo -d 'Override ASCII logo' -r
+complete -c bloodfetch -s i -l image -d 'Render image, GIF, WebP, or video' -r
+complete -c bloodfetch -l image-dir -d 'Directory for random image pick' -r
+complete -c bloodfetch -l protocol -d 'Graphics protocol' -xa 'auto kitty kitty-direct sixel iterm octant sextant braille halfblock ascii'
+complete -c bloodfetch -l symbols -d 'Fallback symbol mode' -xa 'auto half sextant octant braille ascii'
+complete -c bloodfetch -l dither -d 'Dithering mode' -xa 'none ordered diffusion'
+complete -c bloodfetch -l font-ratio -d 'Override cell width/height ratio' -r
+complete -c bloodfetch -l kitty-transport -d 'Kitty transport mode' -xa 'auto direct file temp shm'
+complete -c bloodfetch -l logo-cache -d 'Media cache mode' -xa 'true false regen'
+complete -c bloodfetch -l sound -d 'Enable audio for video playback'
+complete -c bloodfetch -l theme -d 'Color theme' -xa 'blood distro catppuccin catppuccin-latte catppuccin-macchiato catppuccin-frappe dracula tokyo gruvbox nord rose-pine cyberpunk monokai onedark solarized'
+complete -c bloodfetch -l preset -d 'Layout preset' -xa 'default minimal clean dots card brackets neofetch retro modern compact'
+complete -c bloodfetch -l gradient -d 'Multi-stop logo gradient' -r
+complete -c bloodfetch -l gradient-dir -d 'Gradient direction' -xa 'h v d'
+complete -c bloodfetch -l threshold-colors -d 'Color percentages green/yellow/red'
+complete -c bloodfetch -l no-threshold-colors -d 'Disable threshold coloring'
+complete -c bloodfetch -l logo-position -d 'Logo placement' -xa 'left right top bottom none'
+complete -c bloodfetch -l border -d 'Draw box border'
+complete -c bloodfetch -l no-border -d 'Disable box border'
+complete -c bloodfetch -l border-style -d 'Border style' -xa 'rounded single heavy double dashed brackets block ascii'
+complete -c bloodfetch -l bars -d 'Show percentage bars'
+complete -c bloodfetch -l no-bars -d 'Hide percentage bars'
+complete -c bloodfetch -l center -d 'Center horizontally'
+complete -c bloodfetch -l no-center -d 'Disable horizontal centering'
+complete -c bloodfetch -l vcenter -d 'Center vertically'
+complete -c bloodfetch -l no-vcenter -d 'Disable vertical centering'
+complete -c bloodfetch -l icon-style -d 'Icon style' -xa 'auto nerd ascii emoji none'
+complete -c bloodfetch -l header-style -d 'Header style' -xa 'underline pill gradient plain'
+complete -c bloodfetch -l palette-style -d 'Palette swatch style' -xa 'block pill circle diamond square'
+complete -c bloodfetch -l all -d 'Enable all 44 modules'
+complete -c bloodfetch -l modules -d 'Comma-separated module list' -r
+complete -c bloodfetch -l live -d 'Live telemetry dashboard'
+complete -c bloodfetch -l setup -d 'Interactive TUI configurator'
+complete -c bloodfetch -l watch -d 'Hot-reload config in --setup'
+complete -c bloodfetch -l repo -d 'Git repository summary' -r
+complete -c bloodfetch -l completions -d 'Print shell completions' -xa 'bash zsh fish'
+complete -c bloodfetch -l init -d 'Print shell startup init snippet' -xa 'bash zsh fish'
+complete -c bloodfetch -l install-hook -d 'Install startup hook into shell rc' -xa 'bash zsh fish'
+complete -c bloodfetch -l uninstall-hook -d 'Remove startup hook from shell rc' -xa 'bash zsh fish'
+complete -c bloodfetch -l install-completions -d 'Install shell completions' -xa 'bash zsh fish'
+complete -c bloodfetch -l check-update -d 'Check GitHub releases for updates'
+complete -c bloodfetch -l force -d 'Overwrite existing config with --generate-config'
+complete -c bloodfetch -l theme-preview -d 'Preview all built-in themes'
+complete -c bloodfetch -l logo-grid -d 'Show image or ASCII logo grid'
+complete -c bloodfetch -l json -d 'Output structured JSON'
+complete -c bloodfetch -l waybar -d 'Output Waybar single-line JSON'
+complete -c bloodfetch -l benchmark -d 'Measure per-module latency'
+complete -c bloodfetch -l doctor -d 'Run diagnostics'
+complete -c bloodfetch -l clean-cache -d 'Clear cache files'
+complete -c bloodfetch -l redraw -d 'Clear screen and redraw with pinned TTY image'
+complete -c bloodfetch -l dump-config -d 'Print active config'
+complete -c bloodfetch -l print-default-config -d 'Print default config template'
+complete -c bloodfetch -l generate-config -d 'Write default config'
+complete -c bloodfetch -s V -l version -d 'Show version'
+complete -c bloodfetch -s h -l help -d 'Show help'
+""")
+        "bash" => .Ok(r#"_bloodfetch_completions() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local opts="-c --config -l --logo -i --image --image-dir --protocol --symbols --dither --font-ratio --kitty-transport --logo-cache --sound --theme --preset --gradient --gradient-dir --threshold-colors --no-threshold-colors --logo-position --border --no-border --border-style --bars --no-bars --bar-style --center --no-center --vcenter --no-vcenter --icon-style --header-style --palette-style --all --modules --live --setup --watch --repo --completions --install-completions --init --install-hook --uninstall-hook --theme-preview --logo-grid --json --waybar --benchmark --doctor --clean-cache --redraw --check-update --force --dump-config --print-default-config --generate-config -V --version -h --help"
+    COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+}
+complete -F _bloodfetch_completions bloodfetch
+"#)
+        "zsh" => .Ok("""
+#compdef bloodfetch
+_bloodfetch() {
+    _arguments \\
+        '(-c --config)'{-c,--config}'[Path to config file]:file:_files' \\
+        '(-l --logo)'{-l,--logo}'[Override ASCII logo]:logo:' \\
+        '(-i --image)'{-i,--image}'[Render image, GIF, WebP, or video]:file:_files' \\
+        '--protocol[Graphics protocol]:proto:(auto kitty kitty-direct sixel iterm octant sextant braille halfblock ascii)' \\
+        '--symbols[Fallback symbol mode]:symbols:(auto half sextant octant braille ascii)' \\
+        '--dither[Dithering mode]:dither:(none ordered diffusion)' \\
+        '--theme[Color theme]:theme:(blood distro catppuccin dracula tokyo gruvbox nord rose-pine cyberpunk monokai onedark solarized)' \\
+        '--preset[Layout preset]:preset:(default minimal clean dots card brackets neofetch retro modern compact)' \\
+        '--gradient[Multi-stop logo gradient]:stops:' \\
+        '--repo[Git repository summary]:dir:_files -/' \\
+        '--completions[Print shell completions]:shell:(bash zsh fish)' \\
+        '--install-completions[Install shell completions]:shell:(bash zsh fish)' \\
+        '--init[Print shell init snippet]:shell:(bash zsh fish)' \\
+        '--icon-style[Icon style]:style:(auto nerd ascii emoji none)' \\
+        '--header-style[Header style]:style:(underline pill gradient plain)' \\
+        '--palette-style[Palette style]:style:(block pill circle diamond square)' \\
+        '--bar-style[Bar style]:style:(blocks smooth gradient line dots ascii)' \\
+        '--vcenter[Center vertically]' \\
+        '--no-vcenter[Disable vertical centering]' \\
+        '--check-update[Check GitHub releases for updates]' \\
+        '--force[Overwrite existing config with --generate-config]' \\
+        '--setup[Interactive TUI configurator]' \\
+        '--watch[Hot-reload config in --setup]' \\
+        '--live[Live telemetry dashboard]' \\
+        '--theme-preview[Preview all built-in themes]' \\
+        '--logo-grid[Show image or ASCII logo grid]' \\
+        '--all[Enable all 44 modules]' \\
+        '--json[Output structured JSON]' \\
+        '--waybar[Output Waybar JSON]' \\
+        '--doctor[Run diagnostics]' \\
+        '--redraw[Clear screen and redraw with pinned TTY image]' \\
+        '--benchmark[Measure latency]' \\
+        '(-V --version)'{-V,--version}'[Show version]' \\
+        '(-h --help)'{-h,--help}'[Show help]'
+}
+_bloodfetch "$@"
+""")
+        _ => .Err("unsupported shell '${shell}' (expected bash, zsh, or fish)")
+    }
+}
+
+priv fn render_shell_init(shell: str) -> Result<str, str> {
+    match std.text.ascii_lower_str(shell.trim()) {
+        "fish" => .Ok("""
+${HOOK_START}
+if status is-interactive
+    set -g __bf_splash 1
+    set -g __bf_drawing 0
+    set -g __bf_last_size "$$COLUMNS:$$LINES"
+    function __bf_disarm --on-event fish_preexec
+        set -g __bf_splash 0
+    end
+    function __bf_on_winch --on-signal WINCH
+        test "$$__bf_splash" = 1; or return
+        test "$$__bf_drawing" = 1; and return
+        set -l sz "$$COLUMNS:$$LINES"
+        test "$$sz" = "$$__bf_last_size"; and return
+        set -g __bf_last_size "$$sz"
+        set -g __bf_drawing 1
+        set -q _pure_fresh_session; and set -g _pure_fresh_session true
+        command bloodfetch --redraw
+        printf '\\n'
+        commandline -f force-repaint 2>/dev/null
+        set -g __bf_drawing 0
+    end
+    command bloodfetch
+end
+${HOOK_END}
+""")
+        "bash" => .Ok(r#"# >>> bloodfetch hook >>>
+if [[ $- == *i* ]]; then
+    __bf_splash=1
+    __bf_drawing=0
+    __bf_last_size="${COLUMNS:-0}:${LINES:-0}"
+    __bf_disarm() {
+        case "${BASH_COMMAND:-}" in
+            __bf_*|PROMPT_COMMAND*) return 0 ;;
+        esac
+        __bf_splash=0
+        trap - DEBUG
+    }
+    __bf_on_winch() {
+        [[ "${__bf_splash:-0}" == "1" ]] || return 0
+        [[ "${__bf_drawing:-0}" == "1" ]] && return 0
+        local sz="${COLUMNS:-0}:${LINES:-0}"
+        [[ "$sz" == "${__bf_last_size:-}" ]] && return 0
+        __bf_last_size="$sz"
+        __bf_drawing=1
+        command bloodfetch --redraw
+        printf '\n'
+        __bf_drawing=0
+    }
+    trap '__bf_on_winch' WINCH
+    trap '__bf_disarm' DEBUG
+    command bloodfetch
+fi
+# <<< bloodfetch hook <<<
+"#)
+        "zsh" => .Ok(r#"# >>> bloodfetch hook >>>
+if [[ -o interactive ]]; then
+    typeset -g __bf_splash=1
+    typeset -g __bf_drawing=0
+    typeset -g __bf_last_size="${COLUMNS:-0}:${LINES:-0}"
+    autoload -Uz add-zsh-hook
+    __bf_disarm() {
+        __bf_splash=0
+    }
+    add-zsh-hook preexec __bf_disarm
+    TRAPWINCH() {
+        [[ "${__bf_splash:-0}" == "1" ]] || return 0
+        [[ "${__bf_drawing:-0}" == "1" ]] && return 0
+        local sz="${COLUMNS:-0}:${LINES:-0}"
+        [[ "$sz" == "${__bf_last_size:-}" ]] && return 0
+        __bf_last_size="$sz"
+        __bf_drawing=1
+        command bloodfetch --redraw
+        printf '\n'
+        [[ -o zle ]] && zle reset-prompt 2>/dev/null
+        __bf_drawing=0
+    }
+    command bloodfetch
+fi
+# <<< bloodfetch hook <<<
+"#)
+        _ => .Err("unsupported shell '${shell}' (expected bash, zsh, or fish)")
+    }
+}
+
+priv fn shell_rc_path(shell: str) -> Option<str> needs { std.sys.Env } {
+    let home = env_opt("HOME")?
+    match std.text.ascii_lower_str(shell.trim()) {
+        "fish" => .Some(std.path.join(home, ".config/fish/config.fish"))
+        "bash" => .Some(std.path.join(home, ".bashrc"))
+        "zsh" => .Some(std.path.join(home, ".zshrc"))
+        _ => .None
+    }
+}
+
+priv fn strip_hook_block(content: str) -> str {
+    let out: Vec<str> = []
+    let skipping = false
+    for line in content.lines() {
+        if line.trim() == HOOK_START {
+            skipping = true
+            continue
+        }
+        if skipping {
+            if line.trim() == HOOK_END {
+                skipping = false
+            }
+            continue
+        }
+        out.push(line.clone())
+    }
+    let joined = std.text.join(out, "\n")
+    if joined.is_empty() { "" } else { "${joined}\n" }
+}
+
+priv fn completions_install_path(shell: str) -> Option<str> needs { std.sys.Env } {
+    let home = env_opt("HOME")?
+    match std.text.ascii_lower_str(shell.trim()) {
+        "fish" => .Some(std.path.join(home, ".config/fish/completions/bloodfetch.fish"))
+        "bash" => .Some(std.path.join(home, ".local/share/bash-completion/completions/bloodfetch"))
+        "zsh" => .Some(std.path.join(home, ".local/share/zsh/site-functions/_bloodfetch"))
+        _ => .None
+    }
+}
+
+priv fn install_shell_completions(shell: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let content = match render_completions(shell) {
+        .Ok(s) => s
+        .Err(msg) => { std.sys.Stdio.eprintln("bloodfetch: ${msg}"); return 2 }
+    }
+    let .Some(dest) = completions_install_path(shell) else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot resolve completions path for '${shell}'")
+        return 1
+    }
+    if (try std.path.parent(dest)).ok() is .Some(parent) {
+        ensure_dir_chain(parent)
+    }
+    write_text_atomic(dest, content)
+    write_out_exit("installed ${shell} completions in ${dest}\n")
+}
+
+priv fn install_shell_hook(shell: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let sh = std.text.ascii_lower_str(shell.trim())
+    let snippet = match sh {
+        "fish" => "${HOOK_START}\nif status is-interactive\n    bloodfetch --init fish | source\nend\n${HOOK_END}\n"
+        "zsh" => "${HOOK_START}\nif [[ -o interactive ]]; then\n    eval \"$(bloodfetch --init zsh)\"\nfi\n${HOOK_END}\n"
+        "bash" => "${HOOK_START}\nif [[ $- == *i* ]]; then\n    eval \"$(bloodfetch --init bash)\"\nfi\n${HOOK_END}\n"
+        _ => { std.sys.Stdio.eprintln("bloodfetch: unsupported shell '${shell}' (expected bash, zsh, or fish)"); return 2 }
+    }
+    let .Some(rc_path) = shell_rc_path(shell) else {
+        std.sys.Stdio.eprintln("bloodfetch: cannot resolve rc file for '${shell}'")
+        return 1
+    }
+    if (try std.path.parent(rc_path)).ok() is .Some(parent) {
+        ensure_dir_chain(parent)
+    }
+    let existing = read_file_opt(rc_path) ?? ""
+    let cleaned = strip_hook_block(existing)
+    let updated = if cleaned.is_empty() {
+        snippet
+    } else {
+        "${cleaned}\n${snippet}"
+    }
+    write_text_atomic(rc_path, updated)
+    write_out_exit("installed bloodfetch hook in ${rc_path}\n")
+}
+
+priv fn uninstall_shell_hook(shell: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(rc_path) = shell_rc_path(shell) else {
+        std.sys.Stdio.eprintln("bloodfetch: unsupported shell '${shell}'")
+        return 2
+    }
+    let .Some(existing) = read_file_opt(rc_path) else {
+        return write_out_exit("no hook found in ${rc_path}\n")
+    }
+    let updated = strip_hook_block(existing)
+    write_text_atomic(rc_path, updated)
+    write_out_exit("removed bloodfetch hook from ${rc_path}\n")
+}
+
+priv fn parse_semver_triple(raw: str) -> (u64, u64, u64) {
+    let t = raw.trim()
+    let nov = if t.starts_with("v") || t.starts_with("V") {
+        let v: view str = t[1..]
+        v.to_owned()
+    } else {
+        t
+    }
+    let core = match split_once_pair(nov, "-") {
+        .Some((c, _)) => c
+        .None => nov
+    }
+    let parts = core.split(".")
+    let maj = if parts.len() >= 1 { parse_u64_prefix(parts[0]) ?? 0 } else { 0 }
+    let min = if parts.len() >= 2 { parse_u64_prefix(parts[1]) ?? 0 } else { 0 }
+    let pat = if parts.len() >= 3 { parse_u64_prefix(parts[2]) ?? 0 } else { 0 }
+    (maj, min, pat)
+}
+
+/// Compares two semantic version strings (`v?X.Y.Z`), returning `-1`, `0`, or `1`.
+priv fn compare_semver(a: str, b: str) -> i32 {
+    let pa = parse_semver_triple(a)
+    let pb = parse_semver_triple(b)
+    if pa.0 < pb.0 { return -1 }
+    if pa.0 > pb.0 { return 1 }
+    if pa.1 < pb.1 { return -1 }
+    if pa.1 > pb.1 { return 1 }
+    if pa.2 < pb.2 { return -1 }
+    if pa.2 > pb.2 { return 1 }
+    0
+}
+
+priv fn extract_json_tag_name(body: str) -> Option<str> {
+    let .Some((_, after)) = split_once_pair(body, "\"tag_name\"") else { return .None }
+    let .Some((_, val_start)) = split_once_pair(after, ":") else { return .None }
+    let .Some((_, quoted)) = split_once_pair(val_start, "\"") else { return .None }
+    let .Some((tag, _)) = split_once_pair(quoted, "\"") else { return .None }
+    if tag.trim().is_empty() { .None } else { .Some(tag.trim()) }
+}
+
+priv fn run_check_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi } {
+    let repo = match env_opt("BLOODFETCH_REPO") {
+        .Some(r) if !r.trim().is_empty() => r.trim()
+        _ => "MehmetCanWT/bloodfetch"
+    }
+    let url = "https://api.github.com/repos/${repo}/releases/latest"
+    let .Some(body) = run_cmd_timeout(
+        ["curl", "-fsSL", "--max-time", "4", "-H", "User-Agent: bloodfetch", url],
+        4500,
+    ) else {
+        std.sys.Stdio.eprintln("bloodfetch: could not check updates from ${repo}")
+        return 1
+    }
+    let .Some(latest) = extract_json_tag_name(body) else {
+        std.sys.Stdio.eprintln("bloodfetch: no release tag found for ${repo}")
+        return 1
+    }
+    if compare_semver(VERSION, latest) < 0 {
+        return write_out_exit("update available: v${VERSION} -> ${latest}\ninstall: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash\n")
+    }
+    write_out_exit("bloodfetch v${VERSION} is up to date (latest: ${latest})\n")
+}
+
+priv fn run_theme_preview(cfg: Config, term_cols: u64, use_color: bool) -> u8 needs { std.sys.Stdio } {
+    let themes = available_theme_names()
+    let base = if cfg.color.trim().is_empty() { rgb(220, 38, 38) } else { resolve_color(cfg.color) }
+    let rs = if use_color { ANSI_RESET } else { "" }
+    let bd = if use_color { ANSI_BOLD } else { "" }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(2048)
+    out.push_str("${bd}BloodFetch Themes (${themes.len()})${rs}\n")
+    out.push_str("──────────────────────────────────────────────────\n")
+    for tn in themes {
+        let th = get_theme(tn, base)
+        let pad_n = if tn.len() < 22 { 22 - tn.len() } else { 1 }
+        let pad = repeat_str(" ", pad_n)
+        if use_color {
+            let sw = "${th.accent}██${rs} ${th.label}██${rs} ${th.icon}██${rs} ${th.border}██${rs} ${th.separator}██${rs} ${th.dim}██${rs}"
+            out.push_str("  ${bd}${th.accent}${tn}${rs}${pad}${sw}  ${th.label}OS${rs} ${th.separator}:${rs} ${th.value}CachyOS${rs}\n")
+        } else {
+            out.push_str("  ${tn}${pad}OS : CachyOS\n")
+        }
+    }
+    let laid = clamp_output_lines(out.to_str() ?? "", term_cols)
+    write_out_exit(laid)
+}
+
+priv fn render_ascii_logo_grid(term_cols: u64, use_color: bool) -> str {
+    let names = ["blood", "arch_small", "cachyos_small", "fedora_small", "debian_small", "ubuntu_small", "nixos_small", "gentoo_small"]
+    let cell_w: u64 = 24
+    let cols_per_row: u64 = if term_cols > 0 { std.num.clamp(term_cols / cell_w, 1, 4) } else { 3 }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(2048)
+    loop (i: u64 = 0) {
+        if i >= names.len() { break () }
+        let row_end = std.num.min(i + cols_per_row, names.len())
+        let blocks: Vec<Vec<str>> = []
+        let max_h: u64 = 0
+        for j in i..row_end {
+            let (ls, _) = render_logo_lines(get_logo(names[j]), use_color, .None)
+            let capped: Vec<str> = []
+            for k in 0..std.num.min(ls.len(), 10) { capped.push(ls[k].clone()) }
+            capped.push("[${names[j]}]")
+            if capped.len() > max_h { max_h = capped.len() }
+            blocks.push(capped)
+        }
+        for ry in 0..max_h {
+            for blk in blocks {
+                let s = if ry < blk.len() { blk[ry] } else { "" }
+                let fitted = truncate_visible(s, cell_w - 2)
+                let w = visible_width(fitted)
+                out.push_str(fitted)
+                if cell_w > w { out.push_str(repeat_str(" ", cell_w - w)) }
+            }
+            out.push_byte('\n')
+        }
+        out.push_byte('\n')
+        continue(row_end)
+    }
+    out.to_str() ?? ""
+}
+
+priv fn run_logo_grid(cfg: Config, is_tty: bool, use_color: bool, term_cols: u64) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let dir = expand_tilde(cfg.image_dir)
+    let imgs = list_image_files(dir)
+    if imgs.is_empty() {
+        return write_out_exit(render_ascii_logo_grid(term_cols, use_color))
+    }
+    let thumb_w: u64 = 18
+    let thumb_h: u64 = 9
+    let cell_w: u64 = thumb_w + 3
+    let cols_per_row: u64 = if term_cols > 0 { std.num.clamp(term_cols / cell_w, 1, 5) } else { 3 }
+    let limit = std.num.min(imgs.len(), 12)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(4096)
+    let sym_mode = if cfg.symbols == "auto" { "halfblock" } else { cfg.symbols }
+    loop (i: u64 = 0) {
+        if i >= limit { break () }
+        let row_end = std.num.min(i + cols_per_row, limit)
+        let blocks: Vec<Vec<str>> = []
+        let max_h: u64 = 0
+        for j in i..row_end {
+            let p = imgs[j]
+            let lines: Vec<str> = match prepare_image_media(p, thumb_w, thumb_h, sym_mode, is_tty, false, cfg.logo_cache, sym_mode, cfg.dither, cfg.font_ratio, "direct") {
+                .Some(m) => m.logo_lines
+                .None => ["(unreadable)"]
+            }
+            lines.push(truncate_visible(base_name(p), thumb_w))
+            if lines.len() > max_h { max_h = lines.len() }
+            blocks.push(lines)
+        }
+        for ry in 0..max_h {
+            for blk in blocks {
+                let s = if ry < blk.len() { blk[ry] } else { "" }
+                let w = visible_width(s)
+                out.push_str(s)
+                if cell_w > w { out.push_str(repeat_str(" ", cell_w - w)) }
+            }
+            out.push_byte('\n')
+        }
+        out.push_byte('\n')
+        continue(row_end)
+    }
+    write_out_exit(out.to_str() ?? "")
+}

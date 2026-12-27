@@ -1,0 +1,179 @@
+namespace bloodfetch
+
+// ============================================================================
+// `--repo [PATH]` — onefetch-style Git repository telemetry summary.
+// ============================================================================
+
+priv fn classify_lang_ext(filename: str) -> Option<str> {
+    let lower = std.text.ascii_lower_str(filename)
+    if lower.ends_with(".blood") { .Some("Blood") }
+    else if lower.ends_with(".rs") { .Some("Rust") }
+    else if lower.ends_with(".c") || lower.ends_with(".h") { .Some("C") }
+    else if lower.ends_with(".cc") || lower.ends_with(".cpp") || lower.ends_with(".hpp") { .Some("C++") }
+    else if lower.ends_with(".py") { .Some("Python") }
+    else if lower.ends_with(".ts") || lower.ends_with(".tsx") { .Some("TypeScript") }
+    else if lower.ends_with(".js") || lower.ends_with(".jsx") || lower.ends_with(".mjs") { .Some("JavaScript") }
+    else if lower.ends_with(".go") { .Some("Go") }
+    else if lower.ends_with(".sh") || lower.ends_with(".bash") || lower.ends_with(".zsh") { .Some("Shell") }
+    else if lower.ends_with(".fish") { .Some("Fish") }
+    else if lower.ends_with(".toml") || lower.ends_with(".yaml") || lower.ends_with(".yml") { .Some("Config") }
+    else if lower.ends_with(".json") { .Some("JSON") }
+    else if lower.ends_with(".md") { .Some("Markdown") }
+    else if lower.ends_with(".css") || lower.ends_with(".scss") { .Some("CSS") }
+    else if lower.ends_with(".html") || lower.ends_with(".htm") { .Some("HTML") }
+    else if lower.ends_with(".nix") { .Some("Nix") }
+    else if lower.ends_with(".lua") { .Some("Lua") }
+    else if lower.ends_with(".sql") { .Some("SQL") }
+    else { .None }
+}
+
+priv fn format_lang_summary(ls_files_out: str) -> Option<str> {
+    let counts: Map<str, u64> = Map.new()
+    let total: u64 = 0
+    for line in ls_files_out.lines() {
+        let f = line.trim()
+        if f.is_empty() { continue }
+        if classify_lang_ext(f) is .Some(lang) {
+            let cur = counts.lookup(lang) ?? 0
+            counts.insert(lang, cur + 1)
+            total += 1
+        }
+    }
+    if total == 0 { return .None }
+    let pairs: Vec<(str, u64)> = []
+    counts.for_each { k, v => pairs.push((k.clone(), v)) }
+    pairs.sort_by { a, b =>
+        if a.1 > b.1 { .Less }
+        else if a.1 < b.1 { .Greater }
+        else if a.0 < b.0 { .Less }
+        else if a.0 > b.0 { .Greater }
+        else { .Equal }
+    }
+    let parts: Vec<str> = []
+    let limit = std.num.min(pairs.len(), 5)
+    for i in 0..limit {
+        let p = pairs[i]
+        let pct = (p.1 * 100 + total / 2) / total
+        parts.push("${p.0} (${pct}%)")
+    }
+    .Some(std.text.join(parts, ", "))
+}
+
+priv fn detect_repo_license(root: str) -> Option<str> needs { std.sys.Fs } {
+    for nm in ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"] {
+        if read_file_opt(std.path.join(root, nm)) is .Some(txt) {
+            let l = std.text.ascii_lower_str(txt)
+            if l.contains("mit license") { return .Some("MIT") }
+            if l.contains("apache license") { return .Some("Apache-2.0") }
+            if l.contains("gnu general public license") {
+                return if l.contains("version 3") { .Some("GPL-3.0") } else { .Some("GPL-2.0") }
+            }
+            if l.contains("bsd 3-clause") { return .Some("BSD-3-Clause") }
+            if l.contains("bsd 2-clause") { return .Some("BSD-2-Clause") }
+            if l.contains("mpl") || l.contains("mozilla public license") { return .Some("MPL-2.0") }
+            if l.contains("isc license") { return .Some("ISC") }
+            return .Some(nm.clone())
+        }
+    }
+    .None
+}
+
+priv fn format_git_status_summary(porcelain: str) -> str {
+    let mod_cnt: u64 = 0
+    let untracked: u64 = 0
+    for line in porcelain.lines() {
+        if line.len() < 2 { continue }
+        if line.starts_with("??") {
+            untracked += 1
+        } else {
+            mod_cnt += 1
+        }
+    }
+    if mod_cnt == 0 && untracked == 0 {
+        "clean"
+    } else if untracked == 0 {
+        "~${mod_cnt} modified"
+    } else if mod_cnt == 0 {
+        "?${untracked} untracked"
+    } else {
+        "~${mod_cnt} modified, ?${untracked} untracked"
+    }
+}
+
+priv fn run_repo_fetch(path: str, cfg: Config, is_tty: bool, use_color: bool, term_cols: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let target = if path.trim().is_empty() { "." } else { path.trim() }
+    let .Some(root_raw) = run_cmd_timeout(["git", "-C", target.clone(), "rev-parse", "--show-toplevel"], 1000) else {
+        std.sys.Stdio.eprintln("bloodfetch: '${target}' is not inside a git repository")
+        return 1
+    }
+    let root = root_raw.trim()
+    let repo_name = base_name(root)
+
+    let jobs: Vec<(str, Vec<str>)> = [
+        ("branch", ["git", "-C", root.clone(), "rev-parse", "--abbrev-ref", "HEAD"]),
+        ("head", ["git", "-C", root.clone(), "log", "-1", "--format=%h %s (%cr)"]),
+        ("commits", ["git", "-C", root.clone(), "rev-list", "--count", "HEAD"]),
+        ("authors", ["git", "-C", root.clone(), "shortlog", "-sn", "--no-merges", "HEAD"]),
+        ("status", ["git", "-C", root.clone(), "status", "--porcelain"]),
+        ("files", ["git", "-C", root.clone(), "ls-files"]),
+    ]
+    let res = run_cmds_parallel(jobs, 1500)
+
+    let entries: Vec<Entry> = []
+    if res.lookup("branch") is .Some(.Some(b)) && !b.trim().is_empty() {
+        entries.push(Entry { key: "branch", label: "Branch", icon: "󰘬", value: b.trim() })
+    }
+    if res.lookup("head") is .Some(.Some(h)) && !h.trim().is_empty() {
+        entries.push(Entry { key: "head", label: "HEAD", icon: "󰜘", value: h.trim() })
+    }
+    if res.lookup("commits") is .Some(.Some(c)) && !c.trim().is_empty() {
+        entries.push(Entry { key: "commits", label: "Commits", icon: "󰓅", value: c.trim() })
+    }
+    if res.lookup("status") is .Some(.Some(st)) {
+        entries.push(Entry { key: "status", label: "Status", icon: "󰄬", value: format_git_status_summary(st) })
+    }
+    if res.lookup("files") is .Some(.Some(fl)) {
+        let fcount: u64 = 0
+        for line in fl.lines() {
+            if !line.trim().is_empty() { fcount += 1 }
+        }
+        if fcount > 0 {
+            entries.push(Entry { key: "files", label: "Files", icon: "󰈔", value: "${fcount}" })
+        }
+        if format_lang_summary(fl) is .Some(ls) {
+            entries.push(Entry { key: "languages", label: "Languages", icon: "󰅩", value: ls })
+        }
+    }
+    if res.lookup("authors") is .Some(.Some(au)) {
+        let top: Vec<str> = []
+        for line in au.lines() {
+            if top.len() >= 3 { break }
+            let t = line.trim()
+            if t.is_empty() { continue }
+            if split_once_pair(t, "\t") is .Some((cnt, nm)) {
+                top.push("${nm.trim()} (${cnt.trim()})")
+            }
+        }
+        if !top.is_empty() {
+            entries.push(Entry { key: "authors", label: "Authors", icon: "󰀄", value: std.text.join(top, ", ") })
+        }
+    }
+    if detect_repo_license(root) is .Some(lic) {
+        entries.push(Entry { key: "license", label: "License", icon: "󰿃", value: lic })
+    }
+
+    let logo = get_logo("blood")
+    let color_ov: Option<str> = if cfg.color.trim().is_empty() { .None } else { .Some(cfg.color.clone()) }
+    let base_accent = match color_ov {
+        .Some(c) => resolve_color(c)
+        .None => logo.color.clone()
+    }
+    let theme = get_theme(cfg.theme, base_accent)
+    let avail = calc_content_cols(term_cols, cfg.padding, cfg.center)
+    let raw = compose_responsive_fetch(
+        logo, .None, .Some("git:${repo_name}"), entries, theme,
+        make_card_opts(cfg, use_color, avail), color_ov, avail, cfg.logo_position,
+    )
+    let laid = apply_horizontal_layout(raw, term_cols, cfg.padding, cfg.center)
+    emit_tty_guarded(wrap_sync_tty(wrap_nowrap_tty(laid, is_tty), is_tty), is_tty)
+}

@@ -1,0 +1,837 @@
+namespace bloodfetch
+
+/// Parsed PCI GPU entry cached across `gpu`, `dgpu`, and `igpu` lookups.
+priv struct PciGpu {
+    slot: str = ""
+    base_label: str = ""
+    label: str
+    is_discrete: bool
+}
+
+/// Queries `(total_bytes, avail_bytes)` for `path` via `statvfs(2)`.
+priv fn detect_disk(path: str) -> Option<str> needs { SysInfoFfi } {
+    let total: u64 = 0
+    let avail: u64 = 0
+    let rc: i32 = provide { std.mem.Arena } {
+        let .Ok(cpath) = try std.ffi.CStr.from_str(path) else { return .None }
+        let out: [u64; 2] = [0, 0]
+        let r = SysInfoFfi.statvfs_bytes(cpath, mut out)
+        total = out[0]
+        avail = out[1]
+        r
+    }
+    if rc != 0 || total == 0 { return .None }
+    let used = if total > avail { total - avail } else { 0 }
+    let pct = (used.to_f64() * 100.0 / total.to_f64() + 0.5).to_u64()
+    .Some("${format_bytes_iec(used)} / ${format_bytes_iec(total)} (${pct}%)")
+}
+
+/// Reads millidegree temperature, rejecting values outside `-40..=150 °C`.
+priv fn read_temp_mdeg(path: str) -> Option<i64> needs { std.sys.Fs } {
+    let t = read_trimmed_opt(path)?
+    let v = parse_i64_trimmed(t)?
+    if v >= -40_000 && v <= 150_000 { .Some(v) } else { .None }
+}
+
+priv fn scan_hwmon_temp(chip_mode: u64) -> Option<(u64, i64, str)> needs { std.sys.Fs } {
+    // chip_mode: 0 = CPU hwmon (skip nvme), 1 = nvme fallback only
+    let best_rank: u64 = 99
+    let best_mdeg: i64 = 0
+    let best_path = ""
+    let found = false
+    let dirs = (try std.sys.Fs.list("/sys/class/hwmon")).ok()?
+    for d in dirs {
+        let dir_path = "/sys/class/hwmon/${d.name}"
+        let chip = std.text.ascii_lower_str(read_trimmed_opt("${dir_path}/name") ?? "")
+        let chip_rank: u64 = if chip_mode == 1 {
+            if chip == "nvme" { 4 } else { 99 }
+        } else {
+            match chip {
+                "coretemp" | "k10temp" | "zenpower" | "zenpower3" | "fam15h_power"
+                | "x86_pkg_temp" | "cpu_thermal" | "soc_thermal" | "thinkpad"
+                | "apple_smc" | "raspberrypi_hwmon" => 0
+                _ => 99
+            }
+        }
+        if chip_rank == 99 { continue }
+        let saw_label = false
+        if (try std.sys.Fs.list(dir_path)).ok() is .Some(files) {
+            for f in files {
+                if !f.name.ends_with("_label") { continue }
+                saw_label = true
+                let stem = strip_ext(f.name, "_label")
+                let label = std.text.ascii_lower_str(read_trimmed_opt("${dir_path}/${f.name}") ?? "")
+                let rank: u64 = if chip_rank == 4 {
+                    4
+                } else if label.starts_with("package id") || label == "tdie" || label == "tctl" {
+                    chip_rank
+                } else if label.starts_with("core") || label.starts_with("cpu") {
+                    chip_rank + 1
+                } else {
+                    chip_rank + 2
+                }
+                let in_path = "${dir_path}/${stem}_input"
+                if read_temp_mdeg(in_path) is .Some(mdeg) {
+                    if !found || rank < best_rank {
+                        found = true
+                        best_rank = rank
+                        best_mdeg = mdeg
+                        best_path = in_path
+                        if best_rank == 0 {
+                            return .Some((best_rank, best_mdeg, best_path))
+                        }
+                    }
+                }
+            }
+        }
+        if !saw_label {
+            let in_path = "${dir_path}/temp1_input"
+            if read_temp_mdeg(in_path) is .Some(mdeg) {
+                let rank = chip_rank + 2
+                if !found || rank < best_rank {
+                    found = true
+                    best_rank = rank
+                    best_mdeg = mdeg
+                    best_path = in_path
+                }
+            }
+        }
+    }
+    if found { .Some((best_rank, best_mdeg, best_path)) } else { .None }
+}
+
+/// 3-tier temperature probe with cached sensor path (skips slow NVMe unless CPU+thermal both miss).
+priv fn detect_temp_with_cache(cached_path: str) -> Option<(str, str)> needs { std.sys.Fs } {
+    if !cached_path.is_empty() {
+        if read_temp_mdeg(cached_path) is .Some(mdeg) {
+            return .Some(("${mdeg / 1000}°C", cached_path.clone()))
+        }
+    }
+
+    // Tier 1: CPU hwmon sensors (early exit on package/tdie/tctl)
+    if scan_hwmon_temp(0) is .Some((_, mdeg, path)) {
+        return .Some(("${mdeg / 1000}°C", path))
+    }
+
+    // Tier 2: /sys/class/thermal
+    let best_rank: u64 = 99
+    let best_mdeg: i64 = 0
+    let best_path = ""
+    let found = false
+    if (try std.sys.Fs.list("/sys/class/thermal")).ok() is .Some(dirs) {
+        for d in dirs {
+            let dir_path = "/sys/class/thermal/${d.name}"
+            let ztype = std.text.ascii_lower_str(read_trimmed_opt("${dir_path}/type") ?? "")
+            let rank: u64 = match ztype {
+                "x86_pkg_temp" => 0
+                "tcpu" | "cpu-thermal" | "cpu_thermal" | "soc-thermal" | "soc_thermal" => 2
+                "acpitz" => 5
+                _ => 99
+            }
+            if rank == 99 { continue }
+            let in_path = "${dir_path}/temp"
+            if read_temp_mdeg(in_path) is .Some(mdeg) {
+                if !found || rank < best_rank {
+                    found = true
+                    best_rank = rank
+                    best_mdeg = mdeg
+                    best_path = in_path
+                }
+            }
+        }
+    }
+    if found {
+        return .Some(("${best_mdeg / 1000}°C", best_path))
+    }
+
+    // Tier 3: NVMe hwmon fallback (can take 5-15ms due to PCIe wake)
+    let (_, nmdeg, npath) = scan_hwmon_temp(1)?
+    .Some(("${nmdeg / 1000}°C", npath))
+}
+
+/// Counts entries in a directory (0 if missing/unreadable).
+priv fn count_dir_entries(dir: str) -> u64 needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list(dir)).ok() else { return 0 }
+    entries.len()
+}
+
+priv fn count_pacman(dir: str) -> u64 needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list(dir)).ok() else { return 0 }
+    let n: u64 = 0
+    for e in entries {
+        if e.kind is .Dir { n += 1 }
+    }
+    n
+}
+
+priv fn count_dpkg_status(content: str) -> u64 {
+    let count: u64 = 0
+    for stanza in content.split("\n\n") {
+        let has_pkg = false
+        let installed = true
+        for line in stanza.lines() {
+            if line.starts_with("Package:") {
+                let v: view str = line[8..]
+                if !v.trim().is_empty() { has_pkg = true }
+            } else if line.starts_with("Status:") {
+                if !line.contains("install ok installed") { installed = false }
+            }
+        }
+        if has_pkg && installed { count += 1 }
+    }
+    count
+}
+
+priv fn count_apk_installed(content: str) -> u64 {
+    let count: u64 = 0
+    for line in content.lines() {
+        if line.starts_with("P:") { count += 1 }
+    }
+    count
+}
+
+priv fn count_emerge_pkgs(root: str) -> u64 needs { std.sys.Fs } {
+    let .Some(cats) = (try std.sys.Fs.list(root)).ok() else { return 0 }
+    let n: u64 = 0
+    for cat in cats {
+        if !(cat.kind is .Dir) { continue }
+        n += count_dir_entries("${root}/${cat.name}")
+    }
+    n
+}
+
+priv fn count_snaps(root: str) -> u64 needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list(root)).ok() else { return 0 }
+    let n: u64 = 0
+    for e in entries {
+        if e.name.ends_with(".snap") { n += 1 }
+    }
+    n
+}
+
+priv fn has_rpm_db() -> bool needs { std.sys.Fs } {
+    path_exists("/var/lib/rpm/rpmdb.sqlite")
+        || path_exists("/usr/lib/sysimage/rpm/rpmdb.sqlite")
+        || path_exists("/var/lib/rpm/Packages")
+}
+
+/// Fast filesystem-only package counters (RPM uses bounded subprocess only if RPM DB exists).
+priv fn detect_packages_with_rpm(rpm_prefetched: Option<Option<str>>) -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let out: Vec<str> = []
+    let home = env_opt("HOME") ?? ""
+
+    let pac = count_pacman("/var/lib/pacman/local")
+    if pac > 0 { out.push("${pac} (pacman)") }
+
+    if read_file_opt("/var/lib/dpkg/status") is .Some(st) {
+        let dpkg = count_dpkg_status(st)
+        if dpkg > 0 { out.push("${dpkg} (dpkg)") }
+    }
+
+    if has_rpm_db() {
+        let rpm_res: Option<str> = match rpm_prefetched {
+            .Some(v) => v
+            .None => run_cmd_timeout(["rpm", "-qa", "--nodigest", "--nosignature"], 750)
+        }
+        if rpm_res is .Some(rpm_out) {
+            let n: u64 = 0
+            for line in rpm_out.lines() {
+                if !line.trim().is_empty() { n += 1 }
+            }
+            if n > 0 { out.push("${n} (rpm)") }
+        }
+    }
+
+    let flat_sys = count_dir_entries("/var/lib/flatpak/app")
+    let flat_usr = if home.is_empty() { 0 } else { count_dir_entries("${home}/.local/share/flatpak/app") }
+    if flat_sys + flat_usr > 0 { out.push("${flat_sys + flat_usr} (flatpak)") }
+
+    if read_file_opt("/lib/apk/db/installed") is .Some(apk) {
+        let n = count_apk_installed(apk)
+        if n > 0 { out.push("${n} (apk)") }
+    }
+
+    let emerge = count_emerge_pkgs("/var/db/pkg")
+    if emerge > 0 { out.push("${emerge} (emerge)") }
+
+    let nix = count_dir_entries("/run/current-system/sw/bin")
+    let nix_usr = if home.is_empty() { 0 } else { count_dir_entries("${home}/.nix-profile/bin") }
+    if nix + nix_usr > 0 { out.push("${nix + nix_usr} (nix)") }
+
+    let snap = count_snaps("/var/lib/snapd/snaps")
+    if snap > 0 { out.push("${snap} (snap)") }
+
+    let brew = count_dir_entries("/home/linuxbrew/.linuxbrew/Cellar")
+    let brew_usr = if home.is_empty() { 0 } else { count_dir_entries("${home}/.linuxbrew/Cellar") }
+    if brew + brew_usr > 0 { out.push("${brew + brew_usr} (brew)") }
+
+    if out.is_empty() { .None } else { .Some(std.text.join(out, ", ")) }
+}
+
+priv fn battery_health(
+    charge_full: Option<u64>,
+    charge_design: Option<u64>,
+    energy_full: Option<u64>,
+    energy_design: Option<u64>,
+) -> Option<u64> {
+    let (full, design) = match (charge_full, charge_design) {
+        (.Some(f), .Some(d)) => (f, d)
+        _ => match (energy_full, energy_design) {
+            (.Some(f), .Some(d)) => (f, d)
+            _ => return .None
+        }
+    }
+    if design == 0 { return .None }
+    let pct = (full.to_f64() * 100.0 / design.to_f64() + 0.5).to_u64()
+    .Some(std.num.min(pct, 100))
+}
+
+priv fn detect_battery_from(power_entries: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    if power_entries.is_empty() { return .None }
+    let items: Vec<str> = []
+    for name in power_entries {
+        if name.starts_with("hid") || name.starts_with("ucsi") { continue }
+        let p = "/sys/class/power_supply/${name}"
+        let scope = std.text.ascii_lower_str(read_trimmed_opt("${p}/scope") ?? "")
+        if scope == "device" { continue }
+        let btype = std.text.ascii_lower_str(read_trimmed_opt("${p}/type") ?? "")
+        if btype != "battery" { continue }
+        let .Some(cap_s) = read_trimmed_opt("${p}/capacity") else { continue }
+        let .Some(cap_raw) = parse_u64_prefix(cap_s) else { continue }
+        let cap = std.num.min(cap_raw, 100)
+        let status_raw = read_trimmed_opt("${p}/status") ?? "Unknown"
+        let status_l = std.text.ascii_lower_str(status_raw)
+        let status = if status_l == "charging" || status_l == "full" { "AC Connected" } else { status_raw }
+        let health = battery_health(
+            parse_u64_prefix(read_trimmed_opt("${p}/charge_full") ?? ""),
+            parse_u64_prefix(read_trimmed_opt("${p}/charge_full_design") ?? ""),
+            parse_u64_prefix(read_trimmed_opt("${p}/energy_full") ?? ""),
+            parse_u64_prefix(read_trimmed_opt("${p}/energy_full_design") ?? ""),
+        )
+        let cycles = parse_u64_prefix(read_trimmed_opt("${p}/cycle_count") ?? "")
+        let extra: Vec<str> = []
+        if health is .Some(h) { extra.push("Health: ${h}%") }
+        if cycles is .Some(c) && c > 0 { extra.push("${c} cycles") }
+        let txt = if extra.is_empty() {
+            "${cap}% [${status}]"
+        } else {
+            "${cap}% [${status}] (${std.text.join(extra, ", ")})"
+        }
+        items.push(txt)
+    }
+    if items.is_empty() { .None } else { .Some(std.text.join(items, " | ")) }
+}
+
+priv fn trim_hex_prefix(s: str) -> str {
+    let l = std.text.ascii_lower_str(s.trim())
+    if l.starts_with("0x") {
+        let v: view str = l[2..]
+        v.to_owned()
+    } else {
+        l
+    }
+}
+
+priv fn ascii_eq_ci_at(s: str, start: u64, target_lower: str) -> bool {
+    let sb: [u8] = s
+    let tb: [u8] = target_lower
+    if start + tb.len() > sb.len() { return false }
+    for i in 0..tb.len() {
+        if std.text.ascii_lower(sb[start + i]) != tb[i] { return false }
+    }
+    true
+}
+
+priv fn lookup_pci_name(pci_ids: str, vendor: str, device: str) -> Option<str> {
+    if pci_ids.is_empty() { return .None }
+    let in_vendor = false
+    let cur_vendor = ""
+    let v_low = trim_hex_prefix(vendor)
+    let d_low = trim_hex_prefix(device)
+    for line in pci_ids.lines() {
+        if line.is_empty() || line.starts_with("#") { continue }
+        if !line.starts_with("\t") {
+            if line.len() >= 4 {
+                if ascii_eq_ci_at(line, 0, v_low) {
+                    in_vendor = true
+                    let rest: view str = line[4..]
+                    cur_vendor = rest.trim()
+                        .replace(" Corporation", "")
+                        .replace("Advanced Micro Devices, Inc. [AMD/ATI]", "AMD")
+                        .replace("Advanced Micro Devices, Inc. [AMD]", "AMD")
+                        .trim()
+                } else {
+                    in_vendor = false
+                }
+            }
+        } else if in_vendor && !line.starts_with("\t\t") && line.len() >= 5 {
+            if ascii_eq_ci_at(line, 1, d_low) {
+                let rest: view str = line[5..]
+                let dname = rest.trim()
+                let clean = if split_once_pair(dname, "[") is .Some((_, after_l)) {
+                    if split_once_pair(after_l, "]") is .Some((inside, _)) {
+                        inside.trim()
+                    } else {
+                        dname
+                    }
+                } else {
+                    dname
+                }
+                return .Some("${cur_vendor} ${clean}")
+            }
+        }
+    }
+    .None
+}
+
+priv fn is_amd_apu(name_l: str) -> bool {
+    for tok in [
+        "vega 3", "vega 6", "vega 7", "vega 8", "vega 9", "vega 10", "vega 11",
+        "radeon 610m", "radeon 660m", "radeon 680m", "radeon 740m", "radeon 760m",
+        "radeon 780m", "radeon 820m", "radeon 840m", "radeon 860m", "radeon 880m",
+        "radeon 890m", "renoir", "cezanne", "barcelo", "rembrandt", "phoenix",
+        "hawk point", "strix", "raphael", "granite ridge", "dragon range",
+        "vangogh", "lucienne", "mendocino", "picasso", "raven ridge", "apu",
+    ] {
+        if name_l.contains(tok) { return true }
+    }
+    name_l.contains("radeon graphics") && !name_l.contains("rx ")
+}
+
+priv fn is_discrete_gpu(class_str: str, vendor: str, name: str, vram_bytes: Option<u64>) -> bool {
+    let gib: u64 = 1024 * 1024 * 1024
+    let cl = std.text.ascii_lower_str(class_str.trim())
+    if cl.starts_with("0x0302") || cl.contains("3d controller") { return true }
+    let v = trim_hex_prefix(vendor)
+    let nl = std.text.ascii_lower_str(name)
+    if v == "10de" || nl.contains("nvidia") || nl.contains("geforce") || nl.contains("rtx") || nl.contains("quadro") {
+        return true
+    }
+    if v == "8086" || nl.contains("intel") {
+        return nl.contains("arc ") || nl.contains("arc(tm)") || nl.contains("arc pro")
+            || nl.contains("dg1") || nl.contains("dg2") || nl.contains("battlemage") || nl.contains("alchemist")
+    }
+    if v == "1002" || nl.contains("amd") || nl.contains("radeon") {
+        if is_amd_apu(nl) { return false }
+        if nl.contains("radeon rx") || nl.contains("radeon pro") || nl.contains("firepro")
+            || nl.contains("radeon vii") || nl.contains("instinct") || nl.contains("navi")
+            || nl.contains("polaris") {
+            return true
+        }
+        return match vram_bytes {
+            .Some(b) => b > gib
+            .None => false
+        }
+    }
+    match vram_bytes {
+        .Some(b) => b > gib
+        .None => false
+    }
+}
+
+priv fn read_pci_vram(slot_dir: str) -> Option<u64> needs { std.sys.Fs } {
+    let txt = read_trimmed_opt("${slot_dir}/mem_info_vram_total")?
+    let b = parse_u64_prefix(txt)?
+    if b > 0 { .Some(b) } else { .None }
+}
+
+priv fn pad4_hex(raw: str) -> str {
+    let h = trim_hex_prefix(raw)
+    if h.len() >= 4 {
+        let s: view str = h[0..4]
+        s.to_owned()
+    } else {
+        "${std.text.repeat("0", 4 - h.len())}${h}"
+    }
+}
+
+priv fn pci_lookup_batch_paths(pci_ids_path: str, pairs: Vec<(str, str)>) -> Option<Vec<str>> needs { SysInfoFfi } {
+    if pairs.is_empty() { return .Some([]) }
+    let packed: std.bytes.Bytes = std.bytes.Bytes.with_capacity(pairs.len() * 10)
+    for pair in pairs {
+        packed.push_str("${pad4_hex(pair.0)}:${pad4_hex(pair.1)}")
+        packed.push_byte(0)
+    }
+    let out_cap: u64 = pairs.len() * 168 + 64
+    let out_buf: Vec<u8> = Vec.filled<u8>(out_cap, 0)
+    let n: i32 = provide { std.mem.Arena } {
+        let .Ok(cpath) = try std.ffi.CStr.from_str(pci_ids_path) else { return .None }
+        SysInfoFfi.pci_lookup_batch(cpath, packed.view_of(), mut out_buf.slice_mut(0, out_cap))
+    }
+    if n < 0 { return .None }
+    let total = n.to_u64()
+    let bv: [u8] = out_buf.view_of()
+    let out: Vec<str> = []
+    loop (pos: u64 = 0) {
+        if pos >= total || out.len() >= pairs.len() { break () }
+        let end = loop (j: u64 = pos) {
+            if j >= total || bv[j] == 0 { break j }
+            continue(j + 1)
+        }
+        let sl: [u8] = bv[pos..end]
+        out.push(std.text.from_utf8_lossy(sl))
+        continue(end + 1)
+    }
+    while (out.len() < pairs.len()) { out.push("") }
+    .Some(out)
+}
+
+/// Scans `/sys/bus/pci/devices` once and resolves all display controllers via one mmap pass of `pci.ids`.
+priv fn scan_pci_gpus() -> Vec<PciGpu> needs { std.sys.Fs, SysInfoFfi } {
+    let .Some(entries) = (try std.sys.Fs.list("/sys/bus/pci/devices")).ok() else { return [] }
+    let raw_devs: Vec<(str, str, str, str)> = []
+    let pairs: Vec<(str, str)> = []
+    for e in entries {
+        let dir = "/sys/bus/pci/devices/${e.name}"
+        let .Some(cls) = read_trimmed_opt("${dir}/class") else { continue }
+        if !cls.starts_with("0x0300") && !cls.starts_with("0x0302") && !cls.starts_with("0x0380") {
+            continue
+        }
+        let vendor = read_trimmed_opt("${dir}/vendor") ?? ""
+        let device = read_trimmed_opt("${dir}/device") ?? ""
+        pairs.push((vendor.clone(), device.clone()))
+        raw_devs.push((dir, cls, vendor, device))
+    }
+    if raw_devs.is_empty() { return [] }
+
+    let pci_path: Option<str> = if path_exists("/usr/share/hwdata/pci.ids") {
+        .Some("/usr/share/hwdata/pci.ids")
+    } else if path_exists("/usr/share/misc/pci.ids") {
+        .Some("/usr/share/misc/pci.ids")
+    } else if path_exists("/usr/local/share/hwdata/pci.ids") {
+        .Some("/usr/local/share/hwdata/pci.ids")
+    } else {
+        .None
+    }
+
+    let resolved: Option<Vec<str>> = match pci_path {
+        .Some(pp) => pci_lookup_batch_paths(pp, pairs)
+        .None => .None
+    }
+    let fallback_ids: Option<str> = if resolved.is_none() {
+        match pci_path {
+            .Some(pp) => read_file_opt(pp)
+            .None => .None
+        }
+    } else {
+        .None
+    }
+
+    let gpus: Vec<PciGpu> = []
+    for i in 0..raw_devs.len() {
+        let .Some(dev) = raw_devs.get_view(i) else { continue }
+        let dir = dev.0.clone()
+        let cls = dev.1.clone()
+        let vendor = dev.2.clone()
+        let device = dev.3.clone()
+        let batch_name: Option<str> = match resolved {
+            .Some(names) if i < names.len() && !names[i].is_empty() => .Some(names[i].clone())
+            _ => .None
+        }
+        let name = match batch_name {
+            .Some(nm) => nm
+            .None => match fallback_ids {
+                .Some(txt) => lookup_pci_name(txt, vendor, device)
+                    ?? "PCI ${trim_hex_prefix(vendor)}:${trim_hex_prefix(device)}"
+                .None => "PCI ${trim_hex_prefix(vendor)}:${trim_hex_prefix(device)}"
+            }
+        }
+        let vram = read_pci_vram(dir)
+        let is_disc = is_discrete_gpu(cls, vendor, name, vram)
+        let gtype = if is_disc { "Discrete" } else { "Integrated" }
+        let base_lbl = "${name} [${gtype}]"
+        if vram is .Some(b) { base_lbl.push(" [${format_vram(b)}]") }
+        let label = base_lbl.clone()
+        if is_disc {
+            if read_trimmed_opt("${dir}/power/runtime_status") is .Some(st) {
+                label.push(" [${st}]")
+            }
+        }
+        gpus.push(PciGpu { slot: dir, base_label: base_lbl, label, is_discrete: is_disc })
+    }
+    gpus
+}
+
+/// Refreshes live dGPU `runtime_status` tags without re-reading `pci.ids`.
+priv fn refresh_gpu_runtime(mut gpus: Vec<PciGpu>) needs { std.sys.Fs } {
+    for i in 0..gpus.len() {
+        let g = gpus[i].clone()
+        if g.is_discrete && !g.slot.is_empty() {
+            let lbl = g.base_label.clone()
+            if read_trimmed_opt("${g.slot}/power/runtime_status") is .Some(st) {
+                lbl.push(" [${st}]")
+            }
+            gpus[i] = PciGpu { slot: g.slot, base_label: g.base_label, label: lbl, is_discrete: g.is_discrete }
+        }
+    }
+}
+
+/// Filters and joins scanned PCI GPUs for `auto`, `dgpu`, `igpu`, or `all`.
+priv fn format_gpu_list(gpus: Vec<PciGpu>, mode: str) -> Option<str> {
+    let dgpu_labels = [g.label.clone() for g in gpus if g.is_discrete]
+    let igpu_labels = [g.label.clone() for g in gpus if !g.is_discrete]
+    let chosen: Vec<str> = match mode {
+        "igpu" => igpu_labels
+        "dgpu" => dgpu_labels
+        "all" => {
+            let both: Vec<str> = []
+            for x in dgpu_labels { both.push(x.clone()) }
+            for x in igpu_labels { both.push(x.clone()) }
+            both
+        }
+        _ => if !dgpu_labels.is_empty() { dgpu_labels } else { igpu_labels }
+    }
+    if chosen.is_empty() { .None } else { .Some(std.text.join(chosen, ", ")) }
+}
+
+priv fn first_version_token(text: str) -> Option<str> {
+    let bytes: [u8] = text
+    let cur = ""
+    for c in bytes {
+        if (c >= '0' && c <= '9') || c == '.' {
+            cur.push_byte(c)
+        } else {
+            if is_valid_ver(cur) { return .Some(cur) }
+            cur = ""
+        }
+    }
+    if is_valid_ver(cur) { .Some(cur) } else { .None }
+}
+
+priv fn is_valid_ver(s: str) -> bool {
+    if !s.contains(".") { return false }
+    let parts = s.split(".")
+    if parts.len() < 2 { return false }
+    for p in parts {
+        if !is_all_digits(p) { return false }
+    }
+    true
+}
+
+priv fn parse_nvidia_version(content: str) -> Option<str> {
+    for line in content.lines() {
+        if line.contains("Kernel Module") || line.contains("NVRM version") {
+            if first_version_token(line) is .Some(v) { return .Some(v) }
+        }
+    }
+    .None
+}
+
+priv fn detect_gpu_driver_from(drm_entries: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    let nv_ver: Option<str> = if read_file_opt("/proc/driver/nvidia/version") is .Some(txt) {
+        parse_nvidia_version(txt)
+    } else {
+        .None
+    }
+    let drivers: Vec<str> = []
+    for name in drm_entries {
+        if !name.starts_with("card") || name.contains("-") { continue }
+        if (try std.sys.Fs.read_link("/sys/class/drm/${name}/device/driver")).ok() is .Some(tgt) {
+            let drv = base_name(tgt)
+            if !drv.is_empty() && !drivers.contains(drv) { drivers.push(drv) }
+        }
+    }
+    drivers.sort()
+    if drivers.is_empty() {
+        return match nv_ver {
+            .Some(v) => .Some("nvidia ${v}")
+            .None => .None
+        }
+    }
+    let out: Vec<str> = []
+    for drv in drivers {
+        let mod_ver = read_trimmed_opt("/sys/module/${drv}/version")
+        if mod_ver is .Some(v) {
+            out.push("${drv} ${v}")
+        } else if drv == "nvidia" && nv_ver is .Some(nv) {
+            out.push("${drv} ${nv}")
+        } else {
+            out.push(drv.clone())
+        }
+    }
+    .Some(std.text.join(out, ", "))
+}
+
+// ============================================================================
+// Display (pure-Blood EDID 1.x + CTA-861 binary parser)
+// ============================================================================
+
+@derive(Copy, Eq)
+priv struct EdidTiming {
+    width: u64
+    height: u64
+    refresh_hz: u64
+}
+
+@overflow(wrap)
+priv fn edid_checksum_ok(data: [u8], start: u64) -> bool {
+    if start + 128 > data.len() { return false }
+    let sum: u8 = 0
+    for i in 0..128 { sum = sum + data[start + i] }
+    sum == 0
+}
+
+priv fn parse_edid_dtd(data: [u8], slot: u64) -> Option<EdidTiming> {
+    if slot + 18 > data.len() { return .None }
+    let pclk = (data[slot].to_u64() | (data[slot + 1].to_u64() << 8)) * 10_000
+    if pclk == 0 { return .None }
+    let h_active = data[slot + 2].to_u64() | ((data[slot + 4].to_u64() & 0xF0) << 4)
+    let h_blank = data[slot + 3].to_u64() | ((data[slot + 4].to_u64() & 0x0F) << 8)
+    let v_active = data[slot + 5].to_u64() | ((data[slot + 7].to_u64() & 0xF0) << 4)
+    let v_blank = data[slot + 6].to_u64() | ((data[slot + 7].to_u64() & 0x0F) << 8)
+    let h_total = h_active + h_blank
+    let v_total = v_active + v_blank
+    if h_active == 0 || v_active == 0 || h_total == 0 || v_total == 0 { return .None }
+    if h_active > 8192 || v_active > 8192 { return .None }
+    let hz = (pclk.to_f64() / (h_total * v_total).to_f64() + 0.5).to_u64()
+    if hz < 1 || hz > 1000 { return .None }
+    .Some(EdidTiming { width: h_active, height: v_active, refresh_hz: hz })
+}
+
+priv fn parse_edid(data: [u8]) -> Option<EdidTiming> {
+    if data.len() < 128 { return .None }
+    let hdr: [u8; 8] = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]
+    for i in 0..8 {
+        if data[i] != hdr[i] { return .None }
+    }
+    if data[18] != 1 || !edid_checksum_ok(data, 0) { return .None }
+    let slots: [u64; 4] = [54, 72, 90, 108]
+    for s in slots {
+        if parse_edid_dtd(data, s) is .Some(t) { return .Some(t) }
+    }
+    let ext_count = data[126].to_u64()
+    for idx in 1..=ext_count {
+        let start = idx * 128
+        if start + 128 > data.len() { break }
+        if !edid_checksum_ok(data, start) || data[start] != 0x02 { continue }
+        let dtd_off = data[start + 2].to_u64()
+        if dtd_off < 4 || dtd_off >= 128 { continue }
+        loop (slot: u64 = start + dtd_off) {
+            if slot + 18 > start + 128 { break () }
+            if parse_edid_dtd(data, slot) is .Some(t) { return .Some(t) }
+            continue(slot + 18)
+        }
+    }
+    .None
+}
+
+priv fn detect_display_from(drm_entries: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    if drm_entries.is_empty() { return .None }
+    let out: Vec<str> = []
+    for name in drm_entries {
+        if !name.starts_with("card") || !name.contains("-") { continue }
+        let dir = "/sys/class/drm/${name}"
+        let status = std.text.ascii_lower_str(read_trimmed_opt("${dir}/status") ?? "")
+        if status != "connected" { continue }
+        let conn = if split_once_pair(name, "-") is .Some((_, right)) { right } else { name.clone() }
+        let spec: Option<str> = if read_bytes_opt("${dir}/edid") is .Some(bytes) {
+            match parse_edid(bytes.view_of()) {
+                .Some(t) => .Some("${t.width}x${t.height} @ ${t.refresh_hz}Hz")
+                .None => .None
+            }
+        } else {
+            .None
+        }
+        let final_spec: Option<str> = match spec {
+            .Some(s) => .Some(s)
+            .None => {
+                if read_file_opt("${dir}/modes") is .Some(m) {
+                    let first: Option<str> = .None
+                    for line in m.lines() {
+                        let lt = line.trim()
+                        if !lt.is_empty() {
+                            first = .Some(lt)
+                            break
+                        }
+                    }
+                    first
+                } else {
+                    .None
+                }
+            }
+        }
+        if final_spec is .Some(s) { out.push("${s} (${conn})") }
+    }
+    if out.is_empty() { .None } else { .Some(std.text.join(out, ", ")) }
+}
+
+// ============================================================================
+// Power Profile & Brightness
+// ============================================================================
+
+priv fn prettify_power(raw: str) -> str {
+    match std.text.ascii_lower_str(raw.trim()) {
+        "performance" => "Performance"
+        "balanced" | "balance_performance" => "Balanced"
+        "balance_power" => "Balanced Power"
+        "low-power" | "power" | "powersave" => "Power Saver"
+        "quiet" => "Quiet"
+        "schedutil" => "Schedutil"
+        "ondemand" => "OnDemand"
+        other => other
+    }
+}
+
+priv fn format_power_profile(plat: str, gov: str, epp: str) -> Option<str> {
+    let p = plat.trim()
+    let g = gov.trim()
+    let e = epp.trim()
+    let base = if !p.is_empty() && !g.is_empty() {
+        let pp = prettify_power(p)
+        let pg = prettify_power(g)
+        if std.text.ascii_lower_str(pp) == std.text.ascii_lower_str(pg) { pp } else { "${pp} (${pg})" }
+    } else if !p.is_empty() {
+        prettify_power(p)
+    } else if !g.is_empty() {
+        prettify_power(g)
+    } else {
+        ""
+    }
+    if !e.is_empty() && e != "default" {
+        if base.is_empty() { .Some(prettify_power(e)) } else { .Some("${base} [EPP: ${e}]") }
+    } else if base.is_empty() {
+        .None
+    } else {
+        .Some(base)
+    }
+}
+
+priv fn detect_power_profile() -> Option<str> needs { std.sys.Fs } {
+    let plat = read_trimmed_opt("/sys/firmware/acpi/platform_profile") ?? ""
+    let gov = read_trimmed_opt("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ?? ""
+    let epp = read_trimmed_opt("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference") ?? ""
+    format_power_profile(plat, gov, epp)
+}
+
+priv fn backlight_rank(name: str) -> u64 {
+    let l = std.text.ascii_lower_str(name)
+    if l.contains("intel_backlight") { 0 }
+    else if l.contains("amdgpu") { 1 }
+    else if l.contains("nouveau") { 2 }
+    else if l.starts_with("acpi_video") { 8 }
+    else { 4 }
+}
+
+priv fn detect_brightness() -> Option<str> needs { std.sys.Fs } {
+    let entries = (try std.sys.Fs.list("/sys/class/backlight")).ok()?
+    let best_rank: u64 = 99
+    let best_pct: Option<u64> = .None
+    for e in entries {
+        let dir = "/sys/class/backlight/${e.name}"
+        let .Some(cur_s) = read_trimmed_opt("${dir}/brightness") else { continue }
+        let .Some(max_s) = read_trimmed_opt("${dir}/max_brightness") else { continue }
+        let .Some(cur) = parse_u64_prefix(cur_s) else { continue }
+        let .Some(mx) = parse_u64_prefix(max_s) else { continue }
+        if mx == 0 { continue }
+        let rank = backlight_rank(e.name)
+        let pct = std.num.min((cur.to_f64() * 100.0 / mx.to_f64() + 0.5).to_u64(), 100)
+        if rank < best_rank {
+            best_rank = rank
+            best_pct = .Some(pct)
+        }
+    }
+    match best_pct {
+        .Some(p) => .Some("${p}%")
+        .None => .None
+    }
+}

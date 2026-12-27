@@ -1,0 +1,1091 @@
+namespace bloodfetch
+
+priv struct Logo {
+    name: str
+    lines: Vec<str>
+    color: str
+    colors: Vec<str>
+}
+
+priv fn available_logo_names() -> Vec<str> {
+    [
+        "arch",
+        "arch_small",
+        "cachyos",
+        "cachyos_small",
+        "endeavouros",
+        "manjaro",
+        "artix",
+        "fedora",
+        "fedora_small",
+        "bazzite",
+        "redhat",
+        "rocky",
+        "almalinux",
+        "centos",
+        "debian",
+        "debian_small",
+        "ubuntu",
+        "ubuntu_small",
+        "mint",
+        "pop",
+        "kali",
+        "zorin",
+        "nixos",
+        "nixos_small",
+        "gentoo",
+        "alpine",
+        "void",
+        "opensuse",
+        "freebsd",
+        "openbsd",
+        "netbsd",
+        "blood",
+        "linux",
+    ]
+}
+
+priv fn rgb(r: u64, g: u64, b: u64) -> str {
+    "\x1b[38;2;${r};${g};${b}m"
+}
+
+priv fn get_logo(distro: str) -> Logo {
+    let lower = std.text.ascii_lower_str(distro.trim())
+    if lower.contains("cachyos_small") || lower.contains("cachy_small") {
+        logo_cachyos_small()
+    } else if lower.contains("nixos_small") || lower.contains("nix_small") {
+        logo_nixos_small()
+    } else if lower.contains("arch_small") {
+        logo_arch_small()
+    } else if lower.contains("fedora_small") {
+        logo_fedora_small()
+    } else if lower.contains("ubuntu_small") {
+        logo_ubuntu_small()
+    } else if lower.contains("debian_small") {
+        logo_debian_small()
+    } else if lower == "blood" || lower == "bloodfetch" {
+        logo_blood()
+    } else if lower.contains("cachyos") || lower.contains("cachy") {
+        logo_cachyos()
+    } else if lower.contains("endeavour") {
+        logo_endeavour()
+    } else if lower.contains("manjaro") {
+        logo_manjaro()
+    } else if lower.contains("artix") {
+        logo_artix()
+    } else if lower.contains("bazzite") {
+        let base = logo_fedora()
+        Logo { name: "bazzite", lines: base.lines, color: rgb(138, 79, 255), colors: [rgb(138, 79, 255), rgb(255, 255, 255)] }
+    } else if lower.contains("fedora") {
+        logo_fedora()
+    } else if lower.contains("arch") {
+        logo_arch()
+    } else if lower.contains("debian") {
+        logo_debian()
+    } else if lower.contains("ubuntu") {
+        logo_ubuntu()
+    } else if lower.contains("mint") {
+        logo_mint()
+    } else if lower.contains("pop") {
+        logo_pop()
+    } else if lower.contains("kali") {
+        logo_kali()
+    } else if lower.contains("zorin") {
+        logo_zorin()
+    } else if lower.contains("rocky") {
+        logo_rocky()
+    } else if lower.contains("alma") {
+        logo_almalinux()
+    } else if lower.contains("centos") {
+        logo_centos()
+    } else if lower.contains("red hat") || lower.contains("redhat") || lower.contains("rhel") {
+        logo_redhat()
+    } else if lower.contains("nixos") || lower.contains("nix") {
+        logo_nixos()
+    } else if lower.contains("gentoo") {
+        logo_gentoo()
+    } else if lower.contains("alpine") {
+        logo_alpine()
+    } else if lower.contains("void") {
+        logo_void()
+    } else if lower.contains("opensuse") || lower.contains("suse") {
+        logo_opensuse()
+    } else if lower.contains("freebsd") {
+        logo_freebsd()
+    } else if lower.contains("openbsd") {
+        logo_openbsd()
+    } else if lower.contains("netbsd") {
+        logo_netbsd()
+    } else {
+        logo_linux()
+    }
+}
+
+priv fn small_logo_name(distro: str) -> Option<str> {
+    let lower = std.text.ascii_lower_str(distro.trim())
+    if lower.contains("_small") { return .None }
+    if lower.contains("cachy") { .Some("cachyos_small") }
+    else if lower.contains("nixos") || lower.contains("nix") { .Some("nixos_small") }
+    else if lower.contains("arch") { .Some("arch_small") }
+    else if lower.contains("fedora") || lower.contains("bazzite") { .Some("fedora_small") }
+    else if lower.contains("ubuntu") { .Some("ubuntu_small") }
+    else if lower.contains("debian") { .Some("debian_small") }
+    else { .None }
+}
+
+priv fn blood_banner_full() -> Logo {
+    let c1 = rgb(235, 36, 52)
+    let c2 = rgb(255, 78, 92)
+    let c3 = rgb(148, 18, 28)
+    let c4 = rgb(78, 10, 16)
+    let c5 = rgb(255, 245, 245)
+    Logo {
+        name: "blood"
+        color: c1.clone()
+        colors: [c1, c2, c3, c4, c5]
+        lines: [
+            r"        $5*$1",
+            r"       $5*$2@$3#$1",
+            r"      $5*$2@@$1#$3%$1",
+            r"     $5*$2@@@$1##$3%$1",
+            r"    $5*$2@@@@$1###$3%$1",
+            r"   $5*$2@@@@@$1####$3%$1",
+            r"  $2%@@@@@@@$1####$3%$1",
+            r"  $2%@@@@@@@@@$1###$3%$1",
+            r" $2%@@@@@@@@@@$1#$5@$3##%$1",
+            r" $1%@@@@@@@@@$3#$5***$3#%$1",
+            r" $1%@@@@@@@@@$5****$3#%$1",
+            r"  $3%$1@@@@@@@@@$5***$3%$1",
+            r"  $3%$1@@@@@@@@@$3#$5*$3#%$1",
+            r"   $3%@@@@@@@@###%$1",
+            r"     $4`%#####%`$1",
+            r"        $1v$4",
+        ]
+    }
+}
+
+priv fn blood_banner_compact() -> Logo {
+    let c1 = rgb(235, 36, 52)
+    let c2 = rgb(255, 78, 92)
+    let c3 = rgb(148, 18, 28)
+    let c4 = rgb(78, 10, 16)
+    let c5 = rgb(255, 245, 245)
+    Logo {
+        name: "blood"
+        color: c1.clone()
+        colors: [c1, c2, c3, c4, c5]
+        lines: [
+            r"     $5*$1",
+            r"    $5*$2@$3#$1",
+            r"   $5*$2@@$1#$3%$1",
+            r"  $2%@@@$1##$3%$1",
+            r" $2%@@@@$1###$3%$1",
+            r" $1%@@@@$5**$3#%$1",
+            r" $1%@@@@$5***$3%$1",
+            r"  $3%@@@##%$1",
+            r"   $4`###`$1",
+            r"     $1v$4",
+        ]
+    }
+}
+
+priv fn blood_banner_micro() -> Logo {
+    let c1 = rgb(235, 36, 52)
+    let c2 = rgb(255, 78, 92)
+    let c3 = rgb(148, 18, 28)
+    let c4 = rgb(78, 10, 16)
+    let c5 = rgb(255, 245, 245)
+    Logo {
+        name: "blood"
+        color: c1.clone()
+        colors: [c1, c2, c3, c4, c5]
+        lines: [
+            r"   $5*$1",
+            r"  $5*$2@$3#$1",
+            r" $2%@@$5*$3%$1",
+            r" $4`###`$1",
+            r"   $1v$4",
+        ]
+    }
+}
+
+priv fn logo_blood() -> Logo {
+    blood_banner_full()
+}
+
+priv fn logo_arch() -> Logo {
+    let c1 = rgb(23, 147, 209)
+    let c2 = rgb(81, 190, 240)
+    Logo {
+        name: "arch"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"                  -`",
+            r"                 .o+`",
+            r"                `ooo/",
+            r"               `+oooo:",
+            r"              `+oooooo:",
+            r"              -+oooooo+:",
+            r"            `/:-:++oooo+:",
+            r"           `/++++/+++++++:",
+            r"          `/++++++++++++++:",
+            r"         `/+++o$2oooooooo$1oooo/`",
+            r"        ./$2ooosssso++osssssso$1+`",
+            r"$2       .oossssso-````/ossssss+`",
+            r"      -osssssso.      :ssssssso.",
+            r"     :osssssss/        osssso+++.",
+            r"    /ossssssss/        +ssssooo/-",
+            r"  `/ossssso+/:-        -:/+osssso+-",
+            r" `+sso+:-`                 `.-/+oso:",
+            r"`++:.                           `-/+/",
+            r".`                                 `/",
+        ]
+    }
+}
+
+priv fn logo_arch_small() -> Logo {
+    let c1 = rgb(23, 147, 209)
+    let c2 = rgb(81, 190, 240)
+    Logo {
+        name: "arch_small"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"      /\",
+            r"     /  \",
+            r"    /    \",
+            r"   /      \",
+            r"$2  /   ,,   \",
+            r" /   |  |   \",
+            r"/_-''    ''-_\",
+        ]
+    }
+}
+
+priv fn logo_cachyos() -> Logo {
+    let c1 = rgb(0, 180, 216)
+    let c2 = rgb(0, 204, 153)
+    let c3 = rgb(80, 80, 80)
+    Logo {
+        name: "cachyos"
+        color: c1.clone()
+        colors: [c1, c2, c3]
+        lines: [
+            r"           $3.$1-------------------------:",
+            r"          .$2+=$1========================.",
+            r"         :$2++$1===$2++===$1===============-       :$2++$1-",
+            r"        :$2*++$1====$2+++++==$1===========-        .==:",
+            r"       -$2*+++$1=====$2+***++=$1=========:",
+            r"      =$2*++++=$1=======------------:",
+            r"     =$2*+++++=$1====-                     $3...$1",
+            r"   .$2+*+++++$1=-===:                    .$2=+++=$1:",
+            r"  :$2++++$1=====-==:                     -***$2**$1+",
+            r" :$2++=$1=======-=.                      .=+**+$3.$1",
+            r".$2+$1==========-.                          $3.$1",
+            r" :$2+++++++$1====-                                $3.$1--==-$3.$1",
+            r"  :$2++$1==========.                             $3:$2+++++++$1$3:",
+            r"   $1.-===========.                            =*****+*+",
+            r"    $1.-===========:                           .+*****+:",
+            r"      $1-=======$2++++$1:::::::::::::::::::::::::-:  $3.$1---:",
+            r"       :======$2++++$1====$2+++******************=.",
+            r"        $1:=====$2+++$1==========$2++++++++++++++*-",
+            r"         $1.====$2++$1==============$2++++++++++*-",
+            r"          $1.===$2+$1==================$2+++++++:",
+            r"           $1.-=======================$2+++:",
+            r"             $3..........................",
+        ]
+    }
+}
+
+priv fn logo_cachyos_small() -> Logo {
+    let c1 = rgb(0, 180, 216)
+    let c2 = rgb(0, 204, 153)
+    Logo {
+        name: "cachyos_small"
+        color: c1.clone()
+        colors: [c2, c1]
+        lines: [
+            r"     ...........",
+            r"    $2/,,,,$1...../",
+            r"   $2/,,,$1..$2,,$1../   $2()",
+            r"  $2/,,,,$1../",
+            r" $2/,,,$1.../     $1/'\",
+            r"$2/,$1...../      $2\,/",
+            r"$2\,,,,,,\\             $1_",
+            r" $2\,,$1....\\           $1/ \",
+            r"  $1\...$2,$1..\\          $2\_/",
+            r"   $1\..$2,,,,,,,,,,,,/",
+            r"    $1\$2,,$1........$2,,/",
+        ]
+    }
+}
+
+priv fn logo_manjaro() -> Logo {
+    let c1 = rgb(53, 191, 92)
+    Logo {
+        name: "manjaro"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"██████████████████  ████████",
+            r"██████████████████  ████████",
+            r"██████████████████  ████████",
+            r"██████████████████  ████████",
+            r"████████            ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+            r"████████  ████████  ████████",
+        ]
+    }
+}
+
+priv fn logo_endeavour() -> Logo {
+    let c1 = rgb(127, 63, 191)
+    let c2 = rgb(255, 75, 100)
+    let c3 = rgb(0, 164, 239)
+    Logo {
+        name: "endeavouros"
+        color: c1.clone()
+        colors: [c1, c2, c3]
+        lines: [
+            r"                     $2./$1o$3.",
+            r"                   $2./$1sssso$3-",
+            r"                 $2`:$1osssssss+$3-",
+            r"               $2`:+$1sssssssssso$3/.",
+            r"             $2`-/o$1ssssssssssssso$3/.",
+            r"           $2`-/+$1sssssssssssssssso$3+:`",
+            r"         $2`-:/+$1sssssssssssssssssso$3+/.",
+            r"       $2`.://o$1sssssssssssssssssssso$3++-",
+            r"      $2.://+$1ssssssssssssssssssssssso$3++:",
+            r"    $2.:///o$1ssssssssssssssssssssssssso$3++:",
+            r"  $2`:////$1ssssssssssssssssssssssssssso$3+++.",
+            r"$2`-////+$1ssssssssssssssssssssssssssso$3++++-",
+            r" $2`..-+$1oosssssssssssssssssssssssso$3+++++/`",
+            r"   $3./++++++++++++++++++++++++++++++/:.",
+            r"  `:::::::::::::::::::::::::------``",
+        ]
+    }
+}
+
+priv fn logo_artix() -> Logo {
+    let c1 = rgb(23, 147, 209)
+    Logo {
+        name: "artix"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"                   '",
+            r"                  'o'",
+            r"                 'ooo'",
+            r"                'ooxoo'",
+            r"               'ooxxxoo'",
+            r"              'oookkxxoo'",
+            r"             'oiioxkkxxoo'",
+            r"            ':;:iiiioxxxoo'",
+            r"               `'.;::ioxxoo'",
+            r"          '-.      `':;jiooo'",
+            r"         'oooio-..     `'i:io'",
+            r"        'ooooxxxxoio:,.   `'-;'",
+            r"       'ooooxxxxxkkxoooIi:-.  `'",
+            r"      'ooooxxxxxkkkkxoiiiiiji'",
+            r"     'ooooxxxxxkxxoiiii:'`     .i'",
+            r"    'ooooxxxxxoi:::'`       .;ioxo'",
+            r"   'ooooxooi::'`         .:iiixkxxo'",
+            r"  'ooooi:'`                `'';ioxxo'",
+            r" 'i:'`                          '':io'",
+            r"'`                                   `'",
+        ]
+    }
+}
+
+priv fn logo_fedora() -> Logo {
+    let c1 = rgb(60, 110, 180)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "fedora"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"             .',;::::;,'.",
+            r"         .';:cccccccccccc:;,.",
+            r"      .;cccccccccccccccccccccc;.",
+            r"    .:cccccccccccccccccccccccccc:.",
+            r"  .;ccccccccccccc;$2.:dddl:.$1;ccccccc;.",
+            r" .:ccccccccccccc;$2OWMKOOXMWd$1;ccccccc:.",
+            r".:ccccccccccccc;$2KMMc$1;cc;$2xMMc$1;ccccccc:.",
+            r",cccccccccccccc;$2MMM.$1;cc;$2;WW:$1;cccccccc,",
+            r":cccccccccccccc;$2MMM.$1;cccccccccccccccc:",
+            r":ccccccc;$2oxOOOo$1;$2MMM000k.$1;cccccccccccc:",
+            r"cccccc;$20MMKxdd:$1;$2MMMkddc.$1;cccccccccccc;",
+            r"ccccc;$2XMO'$1;cccc;$2MMM.$1;cccccccccccccccc'",
+            r"ccccc;$2MMo$1;ccccc;$2MMW.$1;ccccccccccccccc;",
+            r"ccccc;$20MNc.$1ccc$2.xMMd$1;ccccccccccccccc;",
+            r"cccccc;$2dNMWXXXWM0:$1;cccccccccccccc:,",
+            r"cccccccc;$2.:odl:.$1;cccccccccccccc:,.",
+            r"ccccccccccccccccccccccccccccc:'.",
+            r":ccccccccccccccccccccccc:;,..",
+            r" ':cccccccccccccccc::;,.",
+        ]
+    }
+}
+
+priv fn logo_fedora_small() -> Logo {
+    let c1 = rgb(60, 110, 180)
+    Logo {
+        name: "fedora_small"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"        ,'''''." ,
+            r"       |   ,.  |",
+            r"       |  |  '_'",
+            r"  ,....|  |..",
+            r".'  ,_;|   ..'",
+            r"|  |   |  |",
+            r"|  ',_,'  |",
+            r" '.     ,'",
+            r"   '''''",
+        ]
+    }
+}
+
+priv fn logo_debian() -> Logo {
+    let c1 = rgb(255, 255, 255)
+    let c2 = rgb(215, 10, 83)
+    Logo {
+        name: "debian"
+        color: c2.clone()
+        colors: [c1, c2]
+        lines: [
+            r"        $2_,met$$$$$$$$$$gg.",
+            r"     ,g$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$P.",
+            r#"   ,g$$$$P""       """Y$$$$."."#,
+            r"  ,$$$$P'              `$$$$$$.",
+            r"',$$$$P       ,ggs.     `$$$$b:",
+            r#"`d$$$$'     ,$P"'   $1.$2    $$$$$$"#,
+            r" $$$$P      d$'     $1,$2    $$$$P",
+            r" $$$$:      $$$.   $1-$2    ,d$$$$'",
+            r" $$$$;      Y$b._   _,d$P'",
+            r#" Y$$$$.    $1`.$2`"Y$$$$$$$$P"'"#,
+            r#" `$$$$b      $1"-.__"#,
+            r"  $2`Y$$$$b",
+            r"   `Y$$$$.",
+            r"     `$$$$b.",
+            r"       `Y$$$$b.",
+            r#"         `"Y$$b._"#,
+            r#"             `""""#,
+        ]
+    }
+}
+
+priv fn logo_debian_small() -> Logo {
+    let c1 = rgb(215, 10, 83)
+    Logo {
+        name: "debian_small"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"  _____",
+            r" /  __ \",
+            r"|  /    |",
+            r"|  \___-",
+            r"-_",
+            r"  --_",
+        ]
+    }
+}
+
+priv fn logo_ubuntu() -> Logo {
+    let c1 = rgb(233, 84, 32)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "ubuntu"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"                             ....",
+            r"              $2.',:clooo:  $1.:looooo:.",
+            r"           $2.;looooooooc  $1.oooooooooo'",
+            r"        $2.;looooool:,''.  $1:ooooooooooc",
+            r"       $2;looool;.         $1'oooooooooo,",
+            r"      $2;clool'             $1.cooooooc.  $2,,",
+            r"         $2...                $1......  $2.:oo,",
+            r"  $1.;clol:,.                        $2.loooo'",
+            r" $1:ooooooooo,                        $2'ooool",
+            r"$1'ooooooooooo.                        $2loooo.",
+            r"$1'ooooooooool                         $2coooo.",
+            r" $1,loooooooc.                        $2.loooo.",
+            r"   $1.,;;;'.                          $2;ooooc",
+            r"       $2...                         $2,ooool.",
+            r"    $2.cooooc.              $1..',,'.  $2.cooo.",
+            r"      $2;ooooo:.           $1;oooooooc.  $2:l.",
+            r"       $2.coooooc,..      $1coooooooooo.",
+            r"         $2.:ooooooolc:. $1.ooooooooooo'",
+            r"           $2.':loooooo;  $1,oooooooooc",
+            r"               $2..';::c'  $1.;loooo:'",
+        ]
+    }
+}
+
+priv fn logo_ubuntu_small() -> Logo {
+    let c1 = rgb(233, 84, 32)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "ubuntu_small"
+        color: c1.clone()
+        colors: [c2, c1]
+        lines: [
+            r"       $2..;,; $1.,;,.",
+            r"    $2.,lool: $1.ooooo,",
+            r"   $2;oo;:    $1.coool.",
+            r" $1....         $1''' $2,l;",
+            r"$1:oooo,            $2'oo.",
+            r"$1looooc            $2:oo'",
+            r" $1'::'             $2,oo:",
+            r"   $2,.,       $1.... $2co,",
+            r"    $2lo:;.   $1:oooo; $2.",
+            r"     $2':ooo; $1cooooc",
+            r"        $2'''  $1''''",
+        ]
+    }
+}
+
+priv fn logo_mint() -> Logo {
+    let c1 = rgb(135, 207, 128)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "mint"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"            $2_.-ppOOOOOOqq-._",
+            r"         .oOOOOPPPPPPPPPPOOOOo.",
+            r"      .oOOOO$1.=oOOOOOOOOOOo=.$2OOOOo.",
+            r"    .:OOO$1.=oOOOOOOOOOOOOOOOOo=.$2OOO:.",
+            r"   .OOO$1.OOOOOOOOOOOOOOOOOOOOOOOO.$2OOO.",
+            r"  .OOO$1.OO    OOO:`   `::`    `:OOO.$2OO:",
+            r" .OOO$1.OOO    OO                OOO.$2OOO:",
+            r" OOO$1.OOOO    OO    oo    oo    OOOO.$2OOO",
+            r":OOO$1:OOOO    OO    OO    OO    OOOO:$2OOO:",
+            r":OOO$1:OOOO    OO    OO    OO    OOOO:$2OOO:",
+            r"'OOO$1'OOOO    OO    OO    OO    OOOO'$2OOO'",
+            r" OOO$1'OOOO    OO____OO____OO    OOOO'$2OOO'",
+            r" 'OOO$1'OOO    'OOOOOOOOOOOO'    OOOO'$2OOO",
+            r"  'OOO$1'OOO                    .OOO'$2OOO'",
+            r"   'OOO$1'OOOO:ooooooooooooooo:OOOO'$2OOO'",
+            r"    ':OOOo$1'=OOOOOOOOOOOOOOOOO='$2oOOO:'",
+            r"      ':OOOOo$1'=OOOOOOOOOOO='$2oOOOO:'",
+            r"         ``-OOOOooooooooooOOOO-``",
+            r"             ```-=:OOOO:=-```",
+        ]
+    }
+}
+
+priv fn logo_pop() -> Logo {
+    let c1 = rgb(72, 185, 199)
+    let c2 = rgb(255, 160, 0)
+    Logo {
+        name: "pop"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"             /////////////",
+            r"         /////////////////////",
+            r"      ///////$2*767$1////////////////",
+            r"    //////$27676767676*$1//////////////",
+            r"   /////$276767$1//$27676767$1//////////////",
+            r"  /////$2767676$1///$2*76767$1///////////////",
+            r" ///////$2767676$1///$276767$1.///$27676*$1///////",
+            r"/////////$2767676$1//$276767$1///$2767676$1////////",
+            r"//////////$276767676767$1////$276767$1/////////",
+            r"///////////$276767676$1//////$27676$1//////////",
+            r"////////////,$27676$1,///////$2767$1///////////",
+            r"/////////////*$27676$1///////$276$1////////////",
+            r"///////////////$27676$1////////////////////",
+            r" ///////////////$27676$1///$2767$1////////////",
+            r"  //////////////////////$2'$1////////////",
+            r"   //////$2.7676767676767676767,$1//////",
+            r"    /////$2767676767676767676767$1/////",
+            r"      ///////////////////////////",
+            r"         /////////////////////",
+            r"             /////////////",
+        ]
+    }
+}
+
+priv fn logo_kali() -> Logo {
+    let c1 = rgb(85, 124, 148)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "kali"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"..............",
+            r"            ..,;:ccc,.",
+            r"          ......''';lxO.",
+            r".....''''..........,:ld;",
+            r"           .';;;:::;,,.x,",
+            r"      ..'''.            0Xxoc:,.  ...",
+            r"  ....                ,ONkc;,;cokOdc',.",
+            r" .                   OMo           ':$2dd$1o.",
+            r"                    dMc               :OO;",
+            r"                    0M.                 .:o.",
+            r"                    ;Wd",
+            r"                     ;XO,",
+            r"                       ,d0Odlc;,..",
+            r"                           ..',;:cdOOd::,.",
+            r"                                    .:d;.':;.",
+            r"                                       'd,  .'",
+            r"                                         ;l   ..",
+            r"                                          .o",
+            r"                                            c",
+            r"                                            .'",
+            r"                                             .",
+        ]
+    }
+}
+
+priv fn logo_zorin() -> Logo {
+    let c1 = rgb(0, 163, 255)
+    Logo {
+        name: "zorin"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"        `osssssssssssssssssssso`",
+            r"       .osssssssssssssssssssssso.",
+            r"      .+oooooooooooooooooooooooo+.",
+            r"",
+            r"  `::::::::::::::::::::::.         .:`",
+            r" `+ssssssssssssssssss+:.`     `.:+ssso`",
+            r".ossssssssssssssso/.       `-+ossssssso.",
+            r"ssssssssssssso/-`      `-/osssssssssssss",
+            r".ossssssso/-`      .-/ossssssssssssssso.",
+            r" `+sss+:.      `.:+ssssssssssssssssss+`",
+            r"  `:.         .::::::::::::::::::::::`",
+            r"",
+            r"      .+oooooooooooooooooooooooo+.",
+            r"       -osssssssssssssssssssssso-",
+            r"        `osssssssssssssssssssso`",
+        ]
+    }
+}
+
+priv fn logo_redhat() -> Logo {
+    let c1 = rgb(238, 0, 0)
+    Logo {
+        name: "redhat"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"           .MMM..:MMMMMMM",
+            r"          MMMMMMMMMMMMMMMMMM",
+            r"          MMMMMMMMMMMMMMMMMMMM.",
+            r"         MMMMMMMMMMMMMMMMMMMMMM",
+            r"        ,MMMMMMMMMMMMMMMMMMMMMM:",
+            r"        MMMMMMMMMMMMMMMMMMMMMMMM",
+            r"  .MMMM'  MMMMMMMMMMMMMMMMMMMMMM",
+            r" MMMMMM    `MMMMMMMMMMMMMMMMMMMM.",
+            r"MMMMMMMM      MMMMMMMMMMMMMMMMMM .",
+            r"MMMMMMMMM.       `MMMMMMMMMMMMM' MM.",
+            r"MMMMMMMMMMM.                     MMMM",
+            r"`MMMMMMMMMMMMM.                 ,MMMMM.",
+            r" `MMMMMMMMMMMMMMMMM.          ,MMMMMMMM.",
+            r"    MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+            r"      MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM:",
+            r"         MMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+            r"            `MMMMMMMMMMMMMMMMMMMMMMMM:",
+            r"                ``MMMMMMMMMMMMMMMMM'",
+        ]
+    }
+}
+
+priv fn logo_rocky() -> Logo {
+    let c1 = rgb(115, 186, 37)
+    Logo {
+        name: "rocky"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"          __wgliliiligw_,",
+            r"       _williiiiiiliilililw,",
+            r"     _%iiiiiilililiiiiiiiiiii_",
+            r"   .Qliiiililiiiiiiililililiilm.",
+            r"  _iiiiiliiiiiililiiiiiiiiiiliil,",
+            r" .lililiiilililiiiilililililiiiii,",
+            r"_liiiiiiliiiiiiiliiiiiF{iiiiiilili,",
+            r"jliililiiilililiiili@`  ~ililiiiiiL",
+            r"iiiliiiiliiiiiiili>`      ~liililii",
+            r"liliiiliiilililii`         -9liiiil",
+            r#"iiiiiliiliiiiii~             "4lili"#,
+            r"4ililiiiiilil~|      -w,       )4lf",
+            r"-liiiiililiF'       _liig,       )'",
+            r" )iiiliii@`       _QIililig,",
+            r"  )iiii>`       .Qliliiiililw",
+            r"   )<>~       .mliiiiiliiiiiil,",
+            r"            _gllilililiililii~",
+            r"           giliiiiiiiiiiiiT`",
+            r"          -^~$ililili@~~'",
+        ]
+    }
+}
+
+priv fn logo_almalinux() -> Logo {
+    let c1 = rgb(215, 10, 83)
+    let c2 = rgb(255, 193, 7)
+    let c3 = rgb(115, 186, 37)
+    let c4 = rgb(23, 147, 209)
+    let c5 = rgb(60, 110, 180)
+    Logo {
+        name: "almalinux"
+        color: c1.clone()
+        colors: [c1, c2, c3, c4, c5]
+        lines: [
+            r"$1         'c:.",
+            r"$1        lkkkx, ..       $2..   ,cc,",
+            r"$1        okkkk:ckkx'  $2.lxkkx.okkkkd",
+            r"$1        .:llcokkx'  $2:kkkxkko:xkkd,",
+            r"$1      .xkkkkdood:  $2;kx,  .lkxlll;",
+            r"$1       xkkx.       $2xk'     xkkkkk:",
+            r"$1       'xkx.       $2xd      .....,.",
+            r"$3      .. $1:xkl'     $2:c      ..''..",
+            r"$3    .dkx'  $1.:ldl:'. $2'  $4':lollldkkxo;",
+            r"$3  .''lkkko'                     $4ckkkx.",
+            r"$3'xkkkd:kkd.       ..  $5;'        $4:kkxo.",
+            r"$3,xkkkd;kk'      ,d;    $5ld.   $4':dkd::cc,",
+            r"$3 .,,.;xkko'.';lxo.      $5dx,  $4:kkk'xkkkkc",
+            r"$3     'dkkkkkxo:.        $5;kx  $4.kkk:;xkkd.",
+            r"$3       .....   $5.;dk:.   $5lkk.  $4:;,",
+            r"             $5:kkkkkkkdoxkkx",
+            r"              ,c,,;;;:xkkd.",
+            r"                ;kkkkl...",
+            r"                ;kkkkl",
+            r"                 ,od;",
+        ]
+    }
+}
+
+priv fn logo_centos() -> Logo {
+    let c1 = rgb(238, 0, 0)
+    let c2 = rgb(115, 186, 37)
+    let c3 = rgb(60, 110, 180)
+    let c4 = rgb(186, 150, 226)
+    Logo {
+        name: "centos"
+        color: c1.clone()
+        colors: [c1, c2, c3, c4]
+        lines: [
+            r"                 ..",
+            r"               .PLTJ.",
+            r"              <><><><>",
+            r"     $2KKSSV' 4KKK $1LJ$4 KKKL.'VSSKK",
+            r"     $2KKV' 4KKKKK $1LJ$4 KKKKAL 'VKK",
+            r"     $2V' ' 'VKKKK $1LJ$4 KKKKV' ' 'V",
+            r"     $2.4MA.' 'VKK $1LJ$4 KKV' '.4Mb.",
+            r"   $4. $2KKKKKA.' 'V $1LJ$4 V' '.4KKKKK $3.",
+            r" $4.4D $2KKKKKKKA.'' $1LJ$4 ''.4KKKKKKK $3FA.",
+            r"$4<QDD ++++++++++++  $3++++++++++++ GFD>",
+            r" '$4VD $3KKKKKKKK'.. $2LJ $1..'KKKKKKKK $3FV",
+            r"   $4' $3VKKKKK'. .4 $2LJ $1K. .'KKKKKV $3'",
+            r"      $3'VK'. .4KK $2LJ $1KKA. .'KV'",
+            r"     $3A. . .4KKKK $2LJ $1KKKKA. . .4",
+            r"     $3KKA. 'KKKKK $2LJ $1KKKKK' .4KK",
+            r"     $3KKSSA. VKKK $2LJ $1KKKV .4SSKK",
+            r"              $2<><><><>",
+            r"               $2'MKKM'",
+            r"                 $2''",
+        ]
+    }
+}
+
+priv fn logo_nixos() -> Logo {
+    let c1 = rgb(82, 119, 195)
+    let c2 = rgb(126, 186, 228)
+    Logo {
+        name: "nixos"
+        color: c2.clone()
+        colors: [c1.clone(), c2.clone(), c1.clone(), c2.clone(), c1, c2]
+        lines: [
+            r"          $1▗▄▄▄       $2▗▄▄▄▄    ▄▄▄▖",
+            r"          $1▜███▙       $2▜███▙  ▟███▛",
+            r"           $1▜███▙       $2▜███▙▟███▛",
+            r"            $1▜███▙       $2▜██████▛",
+            r"     $1▟█████████████████▙ $2▜████▛     $3▟▙",
+            r"    $1▟███████████████████▙ $2▜███▙    $3▟██▙",
+            r"           $6▄▄▄▄▖           $2▜███▙  $3▟███▛",
+            r"          $6▟███▛             $2▜██▛ $3▟███▛",
+            r"         $6▟███▛               $2▜▛ $3▟███▛",
+            r"$6▟███████████▛                  $3▟██████████▙",
+            r"$6▜██████████▛                  $3▟███████████▛",
+            r"      $6▟███▛ $5▟▙               $3▟███▛",
+            r"     $6▟███▛ $5▟██▙             $3▟███▛",
+            r"    $6▟███▛  $5▜███▙           $3▝▀▀▀▀",
+            r"    $6▜██▛    $5▜███▙ $4▜██████████████████▛",
+            r"     $6▜▛     $5▟████▙ $4▜████████████████▛",
+            r"           $5▟██████▙         $4▜███▙",
+            r"          $5▟███▛▜███▙         $4▜███▙",
+            r"         $5▟███▛  ▜███▙         $4▜███▙",
+            r"         $5▝▀▀▀    ▀▀▀▀▘         $4▀▀▀▘",
+        ]
+    }
+}
+
+priv fn logo_nixos_small() -> Logo {
+    let c1 = rgb(82, 119, 195)
+    let c2 = rgb(126, 186, 228)
+    Logo {
+        name: "nixos_small"
+        color: c2.clone()
+        colors: [c1.clone(), c2.clone(), c1.clone(), c2.clone(), c1, c2]
+        lines: [
+            r"$1  ▗▄   $2▗▄ ▄▖",
+            r"$1 ▄▄█▄▄▄$2█▛ $3▃",
+            r"$6   ▟▛    $2▜$3▃▟",
+            r"$6───█      $3█───",
+            r"$6 ▛▀$5▙    $3▟▛",
+            r"$6 ▀ $5▟█$4▀▀▀█▀▀",
+            r"  $5▝▀ ▀▘   $4▀▘",
+        ]
+    }
+}
+
+priv fn logo_gentoo() -> Logo {
+    let c1 = rgb(255, 255, 255)
+    let c2 = rgb(186, 150, 226)
+    Logo {
+        name: "gentoo"
+        color: c2.clone()
+        colors: [c1, c2]
+        lines: [
+            r"         -/oyddmdhs+:.",
+            r"     -o$2dNMMMMMMMMNNmhy+$1-`",
+            r"   -y$2NMMMMMMMMMMMNNNmmdhy$1+-",
+            r" `o$2mMMMMMMMMMMMMNmdmmmmddhhy$1/`",
+            r" om$2MMMMMMMMMMMN$1hhyyyo$2hmdddhhhd$1o`",
+            r".y$2dMMMMMMMMMMd$1hs++so/s$2mdddhhhhdm$1+`",
+            r" oy$2hdmNMMMMMMMN$1dyooy$2dmddddhhhhyhN$1d.",
+            r"  :o$2yhhdNNMMMMMMMNNNmmdddhhhhhyym$1Mh",
+            r"    .:$2+sydNMMMMMNNNmmmdddhhhhhhmM$1my",
+            r"       /m$2MMMMMMNNNmmmdddhhhhhmMNh$1s:",
+            r"    `o$2NMMMMMMMNNNmmmddddhhdmMNhs$1+`",
+            r"  `s$2NMMMMMMMMNNNmmmdddddmNMmhs$1/.",
+            r" /N$2MMMMMMMMNNNNmmmdddmNMNdso$1:`",
+            r"+M$2MMMMMMNNNNNmmmmdmNMNdso$1/-",
+            r"yM$2MNNNNNNNmmmmmNNMmhs+/$1-`",
+            r"/h$2MMNNNNNNNNMNdhs++/$1-`",
+            r"`/$2ohdmmddhys+++/:$1.`",
+            r"  `-//////:--.",
+        ]
+    }
+}
+
+priv fn logo_alpine() -> Logo {
+    let c1 = rgb(13, 89, 127)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "alpine"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"       .hddddddddddddddddddddddh.",
+            r"      :dddddddddddddddddddddddddd:",
+            r"     /dddddddddddddddddddddddddddd/",
+            r"    +dddddddddddddddddddddddddddddd+",
+            r"  `sdddddddddddddddddddddddddddddddds`",
+            r" `ydddddddddddd++hdddddddddddddddddddy`",
+            r".hddddddddddd+`  `+ddddh:-sdddddddddddh.",
+            r"hdddddddddd+`      `+y:    .sddddddddddh",
+            r"ddddddddh+`   `//`   `.`     -sddddddddd",
+            r"ddddddh+`   `/hddh/`   `:s-    -sddddddd",
+            r"ddddh+`   `/+/dddddh/`   `+s-    -sddddd",
+            r"ddd+`   `/o` :dddddddh/`   `oy-    .yddd",
+            r"hdddyo+ohddyosdddddddddho+oydddy++ohdddh",
+            r".hddddddddddddddddddddddddddddddddddddh.",
+            r" `yddddddddddddddddddddddddddddddddddy`",
+            r"  `sdddddddddddddddddddddddddddddddds`",
+            r"    +dddddddddddddddddddddddddddddd+",
+            r"     /dddddddddddddddddddddddddddd/",
+            r"      :dddddddddddddddddddddddddd:",
+            r"       .hddddddddddddddddddddddh.",
+        ]
+    }
+}
+
+priv fn logo_void() -> Logo {
+    let c1 = rgb(71, 128, 97)
+    let c2 = rgb(255, 255, 255)
+    Logo {
+        name: "void"
+        color: c1.clone()
+        colors: [c1, c2]
+        lines: [
+            r"                __.;=====;.__",
+            r"            _.=+==++=++=+=+===;.",
+            r"             -=+++=+===+=+=+++++=_",
+            r"        .     -=:``     `--==+=++==.",
+            r"       _vi,    `            --+=++++:",
+            r"      .uvnvi.       _._       -==+==+.",
+            r"     .vvnvnI`    .;==|==;.     :|=||=|.",
+            r"$2+QmQQm$1pvvnv;$2 _yYsyQQWUUQQQm #QmQ#$1:$2QQQWUV$QQm.",
+            r" $2-QQWQW$1pvvo$2wZ?.wQQQE$1==<$2QWWQ/QWQW.QQWW$1(:$2 jQWQE",
+            r"  $2-$QQQQmmU'  jQQQ$1@+=<$2QWQQ)mQQQ.mQQQC$1+;$2jWQQ@'",
+            r"   $2-$WQ8Y$1nI:$2   QWQQwgQQWV$1`$2mWQQ.jQWQQgyyWW@!",
+            r"     $1-1vvnvv.     `~+++`        ++|+++",
+            r"      +vnvnnv,                 `-|===",
+            r"       +vnvnvns.           .      :=-",
+            r"        -Invnvvnsi..___..=sv=.     `",
+            r"          +Invnvnvnnnnnnnnvvnn;.",
+            r"            ~|Invnvnvvnvvvnnv}+`",
+            r"               -~|{*l}*|~",
+        ]
+    }
+}
+
+priv fn logo_opensuse() -> Logo {
+    let c1 = rgb(115, 186, 37)
+    Logo {
+        name: "opensuse"
+        color: c1.clone()
+        colors: [c1]
+        lines: [
+            r"          ,...,",
+            r"     .,:lloooooc;.",
+            r"   ,ool'     oo,;oo:",
+            r" .lo'        oo.   oo:",
+            r".oo.         oo.    oo:",
+            r":ol          oo.    'oo",
+            r":oo         .oo.    .oo.",
+            r".oooooooooooooo.    .oo.",
+            r" ;oo.               .oo.",
+            r"  'oo,              .oo.",
+            r#"    "ooc,',,,,,,,,,,:ooc,,,,,,,,,,,"#,
+            r"       ':cooooooooooooooooooooooooool;.",
+            r"                    .oo.             .oo;",
+            r"                    .oo.               .oo.",
+            r"                    .oo.    'oooooooooo:ooo.",
+            r"                    .oo.    'oo.         col",
+            r"                    .oo'    'oo          col",
+            r"                     coo    'oo          oo'",
+            r"                      coc   'oo        .lo,",
+            r"                       `oo, 'oo      .:oo",
+            r"                         'ooooc,, ,:lol",
+            r#"                            `''"clc"'"#,
+        ]
+    }
+}
+
+priv fn logo_freebsd() -> Logo {
+    let c1 = rgb(255, 255, 255)
+    let c2 = rgb(218, 31, 40)
+    Logo {
+        name: "freebsd"
+        color: c2.clone()
+        colors: [c1, c2]
+        lines: [
+            r"```                        $2`",
+            r"  $1` `.....---...$2....--.```   -/",
+            r"  $1+o   .--`         $2/y:`      +.",
+            r"   $1yo`:.            $2:o      `+-",
+            r"    $1y/               $2-/`   -o/",
+            r"   $1.-                  $2::/sy+:.",
+            r"   $1/                     $2`--  /",
+            r"  $1`:                          $2:`",
+            r"  $1`:                          $2:`",
+            r"   $1/                          $2/",
+            r"   $1.-                        $2-.",
+            r"    $1--                      $2-.",
+            r"     $1`:`                  $2`:`",
+            r"       .--             `--.",
+            r"          .---.....----.",
+        ]
+    }
+}
+
+priv fn logo_openbsd() -> Logo {
+    let c1 = rgb(242, 194, 0)
+    let c2 = rgb(0, 122, 204)
+    let c3 = rgb(255, 255, 255)
+    Logo {
+        name: "openbsd"
+        color: c1.clone()
+        colors: [c1, c2, c3]
+        lines: [
+            r"$3                                     _",
+            r"                                    (_)",
+            r"$1              |    .",
+            r"$1          .   |L  /|   .         $3 _",
+            r"$1      _ . |\ _| \--+._/| .       $3(_)",
+            r"$1     / ||\| Y J  )   / |/| ./",
+            r"    J  |)'( |        ` F`.'/       $3 _",
+            r"$1  -<|  F         __     .-<        $3(_)",
+            r"$1    | /       .-'$3. $1`.  /$3-. $1L___",
+            r"    J \      <    $3\ $1 | | $2O$3\$1|.-' $3 _",
+            r"$1  _J \  .-    \$3/ $2O $3| $1| \  |$1F    $3(_)",
+            r"$1 '-F  -<_.     \   .-'  `-' L__",
+            r"__J  _   _.     >-'  $1)._.   $1|-'",
+            r"$1 `-|.'   /_.          \_|  $1 F",
+            r"  /.-   .                _.<",
+            r" /'    /.'             .'  `\",
+            r"  /L  /'   |/      _.-'-\",
+            r" /'J       ___.---'\|",
+        ]
+    }
+}
+
+priv fn logo_netbsd() -> Logo {
+    let c1 = rgb(255, 255, 255)
+    let c2 = rgb(255, 102, 0)
+    Logo {
+        name: "netbsd"
+        color: c2.clone()
+        colors: [c1, c2]
+        lines: [
+            r"$1                     `-/oshdmNMNdhyo+:-`",
+            r"$2y$1/s+:-``    `.-:+oydNMMMMNhs/-``",
+            r"$2-m+$1NMMMMMMMMMMMMMMMMMMMNdhmNMMMmdhs+/-`",
+            r" $2-m+$1NMMMMMMMMMMMMMMMMMMMMmy+:`",
+            r"  $2-N/$1dMMMMMMMMMMMMMMMds:`",
+            r"   $2-N/$1hMMMMMMMMMmho:`",
+            r"    $2-N/$1-:/++/:.`",
+            r"$2     :M+",
+            r"      :Mo",
+            r"       :Ms",
+            r"        :Ms",
+            r"         :Ms",
+            r"          :Ms",
+        ]
+    }
+}
+
+priv fn logo_linux() -> Logo {
+    let c1 = rgb(255, 255, 255)
+    let c2 = rgb(85, 85, 85)
+    let c3 = rgb(255, 193, 7)
+    Logo {
+        name: "linux"
+        color: c1.clone()
+        colors: [c1, c2, c3]
+        lines: [
+            r"        $2#####",
+            r"       $2#######",
+            r"       $2##$1O$2#$1O$2##",
+            r"       $2#$3#####$2#",
+            r"     $2##$1##$3###$1##$2##",
+            r"    $2#$1##########$2##",
+            r"   $2#$1############$2##",
+            r"   $2#$1############$2###",
+            r"  $3##$2#$1###########$2##$3#",
+            r"$3######$2#$1#######$2#$3######",
+            r"$3#######$2#$1#####$2#$3#######",
+            r"  $3#####$2#######$3#####",
+        ]
+    }
+}

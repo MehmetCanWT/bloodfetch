@@ -1,0 +1,156 @@
+namespace bloodfetch
+
+test "parse_os_release handles pretty name, fallback, and unbalanced quotes" {
+    let f1 = "NAME=\"Test OS\"\nVERSION=\"1.0\"\nID=arch\nPRETTY_NAME=\"Test OS 1.0 (Rolling)\"\n"
+    assert parse_os_release(f1) == .Some("Test OS 1.0 (Rolling)")
+    assert parse_os_id(f1) == .Some("arch")
+
+    let f2 = "NAME=\"Sample Linux\"\nVERSION=\"42\"\n"
+    assert parse_os_release(f2) == .Some("Sample Linux 42")
+
+    let f3 = "PRETTY_NAME=\"unclosed\nNAME=\"Fallback\"\n"
+    assert parse_os_release(f3) == .Some("unclosed")
+
+    assert parse_os_release("") == .None
+    assert parse_os_release("# comment only\n") == .None
+}
+
+test "parse_host_pair avoids duplicating vendor prefix" {
+    assert parse_host_pair("TestVendor", "Model X") == .Some("TestVendor Model X")
+    assert parse_host_pair("TestVendor", "TestVendor Laptop 13") == .Some("TestVendor Laptop 13")
+    assert parse_host_pair("  ", "Board Y\n") == .Some("Board Y")
+    assert parse_host_pair("", "") == .None
+}
+
+test "parse_kernel extracts linux version" {
+    let line = "Linux version 6.12.1-test (builder@host) #1 SMP"
+    assert parse_kernel(line) == .Some("6.12.1-test")
+    assert parse_kernel("Darwin Kernel 24.0") == .None
+    assert parse_kernel("") == .None
+}
+
+test "parse_uptime formats plural and singular units" {
+    assert parse_uptime("8145.67 15234.89") == .Some("2 hours, 15 mins")
+    assert parse_uptime("277920.45 987654.32") == .Some("3 days, 5 hours")
+    assert parse_uptime("90000.00 12345.00") == .Some("1 day, 1 hour")
+    assert parse_uptime("60.00 10.00") == .Some("1 min")
+    assert parse_uptime("1.00 0.50") == .Some("1 sec")
+    assert parse_uptime("invalid") == .None
+}
+
+test "parse_meminfo and parse_swap" {
+    let mem = "MemTotal:       16252928 kB\nMemFree:         2092500 kB\nMemAvailable:   12897485 kB\nSwapTotal:       8388608 kB\nSwapFree:        7340032 kB\n"
+    assert parse_meminfo(mem, 0) == .Some("3.2 GiB / 15.5 GiB")
+    assert parse_meminfo(mem, 1024 * 1024) == .Some("2.2 GiB / 15.5 GiB")
+    assert parse_swap(mem) == .Some("1.0 GiB / 8.0 GiB")
+    assert parse_swap("SwapTotal: 0 kB\nSwapFree: 0 kB\n") == .None
+}
+
+test "parse_cpuinfo counts threads and handles boost clock" {
+    let sample = "processor\t: 0\nmodel name\t: Test CPU @ 2.70GHz\n\nprocessor\t: 1\nmodel name\t: Test CPU @ 2.70GHz\n"
+    assert parse_cpuinfo(sample, .None) == .Some("Test CPU @ 2.70GHz (2)")
+    assert parse_cpuinfo(sample, .Some(4500)) == .Some("Test CPU (2) @ 4.50 GHz")
+    assert parse_cpuinfo("model name: OnlyOne", .None) == .None
+}
+
+test "format_desktop and terminal matching" {
+    assert format_desktop("Hyprland", "Hyprland", "Wayland") == .Some("Hyprland (Wayland)")
+    assert format_desktop("KDE", "KWin", "Wayland") == .Some("KDE (KWin Wayland)")
+    assert format_desktop("", "", "Wayland") == .None
+    assert normalize_desktop("/usr/share/wayland-sessions/plasma.desktop") == .Some("KDE")
+    assert match_terminal_comm("gnome-terminal-") == .Some("GNOME Terminal")
+    assert match_terminal_comm("kitty\n") == .Some("kitty")
+}
+
+test "package counters and gpu classification" {
+    let dpkg = "Package: foo\nStatus: install ok installed\n\nPackage: bar\nStatus: deinstall ok config-files\n\nPackage: baz\nStatus: install ok installed\n"
+    assert count_dpkg_status(dpkg) == 2
+    assert count_apk_installed("P:alpha\nV:1.0\nP:beta\nV:2.0\n") == 2
+
+    let pci = "10de  NVIDIA Corporation\n\t1f91  TU117M [Test GPU 1650]\n8086  Intel Corporation\n\t9a60  TigerLake [Test UHD]\n"
+    assert lookup_pci_name(pci, "10de", "1f91") == .Some("NVIDIA Test GPU 1650")
+    assert lookup_pci_name(pci, "8086", "9a60") == .Some("Intel Test UHD")
+    assert is_discrete_gpu("0x030000", "10de", "NVIDIA Test GPU", .None)
+    assert !is_discrete_gpu("0x030000", "8086", "Intel Test UHD", .None)
+    assert !is_discrete_gpu("0x030000", "1002", "AMD Radeon Graphics", .None)
+    let gpus: Vec<PciGpu> = [
+        PciGpu { label: "Test GPU [Discrete]", is_discrete: true },
+        PciGpu { label: "Test iGPU [Integrated]", is_discrete: false },
+    ]
+    assert format_gpu_list(gpus, "auto") == .Some("Test GPU [Discrete]")
+    assert format_gpu_list(gpus, "dgpu") == .Some("Test GPU [Discrete]")
+    assert format_gpu_list(gpus, "igpu") == .Some("Test iGPU [Integrated]")
+    assert format_gpu_list(gpus, "all") == .Some("Test GPU [Discrete], Test iGPU [Integrated]")
+    assert format_gpu_list([], "auto") == .None
+    assert parse_nvidia_version("NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  615.78.08  Release") == .Some("615.78.08")
+}
+
+test "battery health, vram, and styled module icons" {
+    assert battery_health(.Some(4000), .Some(5000), .None, .None) == .Some(80)
+    assert battery_health(.None, .None, .Some(5000), .Some(5000)) == .Some(100)
+    assert battery_health(.Some(4000), .None, .None, .Some(5000)) == .None
+    assert format_vram(8 * 1024 * 1024 * 1024) == "8 GiB"
+    assert format_vram(512 * 1024 * 1024) == "512 MiB"
+
+    assert module_icon_styled("os", "none") == ""
+    assert module_icon_styled("os", "ascii") == "*"
+    assert module_icon_styled("cpu", "ascii") == "&"
+    assert module_icon_styled("os", "emoji") == "🐧"
+    assert module_icon_styled("os", "nerd") == module_icon("os")
+    assert module_icon_styled("command", "nerd") == module_icon("custom")
+}
+
+test "extra telemetry parsers: os_age, font, cpu_usage, power, sound, route, edid" {
+    assert format_os_age(1_700_000_000, 1_700_000_000 + 600) == .Some("< 1 hour")
+    assert format_os_age(1_700_000_000, 1_700_000_000 + 400 * 86_400) == .Some("1 year, 35 days")
+    assert format_os_age(0, 1_700_000_000) == .None
+
+    assert parse_kde_font("[General]\nfont=Test Font,11,-1,5\n") == .Some("Test Font (11pt) [Qt]")
+    assert parse_gtk_font("[Settings]\ngtk-font-name=Test Sans, 10\n") == .Some("Test Sans 10 [GTK]")
+
+    let stat = parse_proc_stat_line("cpu  100 0 50 850 0 0 0 0 50 25")
+    assert stat == .Some((1000, 850))
+    assert cpu_usage_pct(1000, 500, 1100, 550) == .Some(50)
+
+    assert format_power_profile("balanced", "powersave", "performance") == .Some("Balanced (Power Saver) [EPP: performance]")
+    assert backlight_rank("intel_backlight") < backlight_rank("acpi_video0")
+
+    assert parse_wpctl_volume("Volume: 0.65") == .Some("65%")
+    assert parse_wpctl_volume("Volume: 1.00 [MUTED]") == .Some("100% [MUTED]")
+    assert parse_asound_cards(" 0 [PCH ]: HDA-Intel - Test Audio\n") == .Some("Test Audio")
+
+    let route = "Iface\tDestination\tGateway\tFlags\neth0\t00000000\t0101A8C0\t0003\n"
+    assert parse_default_route_iface(route) == .Some("eth0")
+    assert is_virtual_iface("docker0")
+    assert !is_virtual_iface("enp4s0")
+
+    let data: Vec<u8> = Vec.filled<u8>(128, 0)
+    let hdr: [u8; 8] = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]
+    for i in 0..8 { data[i] = hdr[i] }
+    data[18] = 1
+    data[19] = 4
+    data[54] = 0x02
+    data[55] = 0x3A
+    data[56] = 0x80
+    data[57] = 0x18
+    data[58] = 0x71
+    data[59] = 0x38
+    data[60] = 0x2D
+    data[61] = 0x40
+    let sum: u8 = 0
+    for i in 0..127 {
+        sum = sum.wrapping_add(data[i])
+    }
+    data[127] = 0u8.wrapping_sub(sum)
+    assert parse_edid(data.view_of()) == .Some(EdidTiming { width: 1920, height: 1080, refresh_hz: 60 })
+}
+
+test "ext2 and repo parsers" {
+    assert parse_vulkan_summary("apiVersion = 1.3.296\ndeviceName = Test GPU\n") == .Some("1.3.296 (Test GPU)")
+    assert parse_opencl_icd_names(["nvidia.icd", "rusticl.icd", "readme.txt"]) == .Some("nvidia, rusticl")
+    assert parse_diskstats_io(" 259 0 nvme0n1 0 0 2048 0 0 0 4096 0\n") == .Some("↓ 1.0 MiB / ↑ 2.0 MiB")
+    assert parse_cpu_simd_flags("flags\t: sse4_2 avx avx2 aes\n").len() == 4
+    assert format_lang_summary("a.blood\nb.blood\nc.rs\nd.c\n") == .Some("Blood (50%), C (25%), Rust (25%)")
+    assert format_git_status_summary(" M a.blood\n?? b.txt\n") == "~1 modified, ?1 untracked"
+    assert format_git_status_summary("") == "clean"
+}

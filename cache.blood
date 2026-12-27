@@ -1,0 +1,366 @@
+namespace bloodfetch
+
+/// Self-invalidating disk cache for slow static hardware/PCI/package lookups.
+priv struct FastCache {
+    valid: bool = false
+    dirty: bool = false
+    ts: u64 = 0
+    kernel_fp: str = ""
+    pkg_mtime: u64 = 0
+    drm_fp: str = ""
+    os: str = ""
+    host: str = ""
+    board: str = ""
+    cpu: str = ""
+    packages: str = ""
+    gpu_driver: str = ""
+    display: str = ""
+    pci_gpus_raw: str = ""
+    temp_path: str = ""
+    vulkan: str = ""
+    opencl: str = ""
+    physicaldisk: str = ""
+    cpu_detail: str = ""
+}
+
+priv fn write_text_atomic(path: str, content: str) needs { std.sys.Fs } {
+    let bytes: [u8] = content
+    let _w = try std.sys.Fs.write_atomic(path, bytes)
+}
+
+priv fn sanitize_cache_val(s: str) -> str {
+    s.replace("\n", " ").replace("\r", " ")
+}
+
+priv fn current_drm_fp() -> str needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list("/sys/class/drm")).ok() else { return "" }
+    let parts: Vec<str> = []
+    for e in entries {
+        if !e.name.starts_with("card") || !e.name.contains("-") { continue }
+        let st = read_trimmed_opt("/sys/class/drm/${e.name}/status") ?? "unknown"
+        parts.push("${e.name}=${st}")
+    }
+    parts.sort()
+    std.text.join(parts, ",")
+}
+
+priv const FAST_CACHE_TTL_SECS: u64 = 300
+
+priv fn fast_cache_file_path() -> Option<str> needs { std.sys.Env } {
+    let cd = cache_dir_path()?
+    .Some(std.path.join(cd, "fast.cache"))
+}
+
+priv fn stat_mtime_secs(path: str) -> u64 needs { SysInfoFfi } {
+    let out: [u64; 2] = [0, 0]
+    let ok: i32 = provide { std.mem.Arena } {
+        let .Ok(cp) = try std.ffi.CStr.from_str(path) else { return 0 }
+        SysInfoFfi.stat_birth(cp, 1, mut out)
+    }
+    if ok == 0 { out[0] } else { 0 }
+}
+
+priv fn current_kernel_fp() -> str needs { std.sys.Fs } {
+    let raw = read_trimmed_opt("/proc/version") ?? ""
+    if raw.len() <= 96 {
+        raw
+    } else {
+        let s: view str = raw[0..96]
+        s.to_owned()
+    }
+}
+
+@overflow(wrap)
+priv fn current_pkg_mtime() -> u64 needs { SysInfoFfi } {
+    let acc: u64 = 0
+    for p in [
+        "/var/lib/pacman/local",
+        "/var/lib/dpkg/status",
+        "/var/lib/rpm/rpmdb.sqlite",
+        "/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "/var/lib/rpm/Packages",
+        "/var/lib/flatpak/app",
+        "/lib/apk/db/installed",
+        "/var/lib/snapd/snaps",
+    ] {
+        let mt = stat_mtime_secs(p)
+        if mt > 0 {
+            acc = acc * 131 + mt
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+priv fn fnv1a_hex(s: str) -> str {
+    let bytes: [u8] = s
+    let h: u64 = 14695981039346656037
+    for b in bytes {
+        h = h ^ b.to_u64()
+        h = h * 1099511628211
+    }
+    let digits: [u8; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(16)
+    for i in 0..16 {
+        let shift = (15 - i) * 4
+        let nib = (h >> shift) & 0xF
+        out.push_byte(digits[nib])
+    }
+    out.to_str() ?? "0000000000000000"
+}
+
+priv fn media_cache_dir_path() -> Option<str> needs { std.sys.Env } {
+    let cd = cache_dir_path()?
+    .Some(std.path.join(cd, "media"))
+}
+
+priv fn encode_palette_hex(pal: Vec<(u8, u8, u8)>) -> str {
+    let parts: Vec<str> = []
+    for c in pal {
+        parts.push("${c.0},${c.1},${c.2}")
+    }
+    std.text.join(parts, ";")
+}
+
+priv fn decode_palette_hex(raw: str) -> Vec<(u8, u8, u8)> {
+    let out: Vec<(u8, u8, u8)> = []
+    if raw.trim().is_empty() { return out }
+    for item in raw.split(";") {
+        let ch = item.split(",")
+        if ch.len() == 3 {
+            let .Some(r) = parse_u64_prefix(ch[0]) else { continue }
+            let .Some(g) = parse_u64_prefix(ch[1]) else { continue }
+            let .Some(b) = parse_u64_prefix(ch[2]) else { continue }
+            out.push((std.num.min(r, 255).to_u8(), std.num.min(g, 255).to_u8(), std.num.min(b, 255).to_u8()))
+        }
+    }
+    out
+}
+
+priv fn serialize_media_cache(m: RenderedMedia) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(m.prefix_esc.len() + 256)
+    out.push_str("v=1\n")
+    out.push_str("w=${m.logo_width}\n")
+    out.push_str("direct=${m.direct_mode}\n")
+    out.push_str("kid=${m.kitty_image_id}\n")
+    out.push_str("pal=${encode_palette_hex(m.image_palette)}\n")
+    let p_bytes: [u8] = m.prefix_esc
+    out.push_str("pre=${std.enc.base64_str(p_bytes, .Standard)}\n")
+    out.push_str("nlines=${m.logo_lines.len()}\n")
+    for line in m.logo_lines {
+        let lb: [u8] = line
+        out.push_str("L=${std.enc.base64_str(lb, .Standard)}\n")
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_media_cache(content: str) -> Option<RenderedMedia> {
+    let ver = ""
+    let logo_w: u64 = 0
+    let direct = false
+    let kid: u64 = 0
+    let pal: Vec<(u8, u8, u8)> = []
+    let prefix = ""
+    let lines: Vec<str> = []
+    let has_ver = false
+    for line in content.lines() {
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        match k {
+            "v" => { ver = v; has_ver = true }
+            "w" => if parse_u64_prefix(v) is .Some(n) { logo_w = n }
+            "direct" => direct = v == "true"
+            "kid" => if parse_u64_prefix(v) is .Some(n) { kid = n }
+            "pal" => pal = decode_palette_hex(v)
+            "pre" => if !v.is_empty() {
+                let vb: [u8] = v
+                let dec = (try std.enc.base64_decode_vec(vb, .Standard)).ok()?
+                prefix = (try std.text.from_utf8(dec)).ok()?
+            }
+            "L" => if v.is_empty() {
+                lines.push("")
+            } else {
+                let vb: [u8] = v
+                let dec = (try std.enc.base64_decode_vec(vb, .Standard)).ok()?
+                lines.push((try std.text.from_utf8(dec)).ok()?)
+            }
+            _ => ()
+        }
+    }
+    if !has_ver || ver != "1" { return .None }
+    .Some(RenderedMedia {
+        logo_lines: lines
+        logo_width: logo_w
+        prefix_esc: prefix
+        image_palette: pal
+        direct_mode: direct
+        kitty_image_id: kid
+    })
+}
+
+priv fn load_media_cache(key_hex: str) -> Option<RenderedMedia> needs { std.sys.Env, std.sys.Fs } {
+    let md = media_cache_dir_path()?
+    let raw = read_file_opt(std.path.join(md, "${key_hex}.cache"))?
+    parse_media_cache(raw)
+}
+
+priv fn save_media_cache(key_hex: str, m: RenderedMedia) needs { std.sys.Env, std.sys.Fs } {
+    let .Some(md) = media_cache_dir_path() else { return () }
+    ensure_dir_chain(md)
+    write_text_atomic(std.path.join(md, "${key_hex}.cache"), serialize_media_cache(m))
+}
+
+/// Serializes `FastCache` as single-line `key=value` entries (`v=3`, newline-sanitized).
+priv fn serialize_fast_cache(c: FastCache) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(640)
+    out.push_str("v=3\n")
+    out.push_str("ts=${c.ts}\n")
+    out.push_str("kernel=${sanitize_cache_val(c.kernel_fp)}\n")
+    out.push_str("pkg_mtime=${c.pkg_mtime}\n")
+    out.push_str("drm=${sanitize_cache_val(c.drm_fp)}\n")
+    out.push_str("os=${sanitize_cache_val(c.os)}\n")
+    out.push_str("host=${sanitize_cache_val(c.host)}\n")
+    out.push_str("board=${sanitize_cache_val(c.board)}\n")
+    out.push_str("cpu=${sanitize_cache_val(c.cpu)}\n")
+    out.push_str("packages=${sanitize_cache_val(c.packages)}\n")
+    out.push_str("gpu_driver=${sanitize_cache_val(c.gpu_driver)}\n")
+    out.push_str("display=${sanitize_cache_val(c.display)}\n")
+    out.push_str("pci_gpus=${sanitize_cache_val(c.pci_gpus_raw)}\n")
+    out.push_str("temp_path=${sanitize_cache_val(c.temp_path)}\n")
+    out.push_str("vulkan=${sanitize_cache_val(c.vulkan)}\n")
+    out.push_str("opencl=${sanitize_cache_val(c.opencl)}\n")
+    out.push_str("physicaldisk=${sanitize_cache_val(c.physicaldisk)}\n")
+    out.push_str("cpu_detail=${sanitize_cache_val(c.cpu_detail)}\n")
+    out.to_str() ?? ""
+}
+
+/// Parses and validates `fast.cache` against TTL, kernel fingerprint, package DB mtime, and DRM status.
+priv fn parse_fast_cache(content: str, now_secs: u64, kernel_fp: str, pkg_mtime: u64, drm_fp: str) -> FastCache {
+    let c = FastCache {
+        ts: now_secs
+        kernel_fp: kernel_fp.clone()
+        pkg_mtime
+        drm_fp: drm_fp.clone()
+    }
+    let ver = ""
+    let file_ts: u64 = 0
+    let file_kernel = ""
+    let file_pkg_mt: u64 = 0
+    let file_drm = ""
+    for line in content.lines() {
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        match k {
+            "v" => ver = v
+            "ts" => if parse_u64_prefix(v) is .Some(n) { file_ts = n }
+            "kernel" => file_kernel = v
+            "pkg_mtime" => if parse_u64_prefix(v) is .Some(n) { file_pkg_mt = n }
+            "drm" => file_drm = v
+            "os" => c.os = v
+            "host" => c.host = v
+            "board" => c.board = v
+            "cpu" => c.cpu = v
+            "packages" => c.packages = v
+            "gpu_driver" => c.gpu_driver = v
+            "display" => c.display = v
+            "pci_gpus" => c.pci_gpus_raw = v
+            "temp_path" => c.temp_path = v
+            "vulkan" => c.vulkan = v
+            "opencl" => c.opencl = v
+            "physicaldisk" => c.physicaldisk = v
+            "cpu_detail" => c.cpu_detail = v
+            _ => ()
+        }
+    }
+    let ttl_ok = now_secs >= file_ts && (now_secs - file_ts) <= FAST_CACHE_TTL_SECS
+    let valid = ver == "3" && ttl_ok && file_kernel == kernel_fp && file_pkg_mt == pkg_mtime && file_drm == drm_fp
+    if valid {
+        c.valid = true
+        c.ts = file_ts
+        c
+    } else {
+        FastCache {
+            valid: false
+            dirty: false
+            ts: now_secs
+            kernel_fp: kernel_fp.clone()
+            pkg_mtime
+            drm_fp: drm_fp.clone()
+        }
+    }
+}
+
+priv fn load_fast_cache(enabled: bool) -> FastCache needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    if !enabled { return FastCache {} }
+    let now = SysInfoFfi.unix_secs()
+    let kfp = current_kernel_fp()
+    let pmt = current_pkg_mtime()
+    let dfp = current_drm_fp()
+    let .Some(path) = fast_cache_file_path() else {
+        return FastCache { ts: now, kernel_fp: kfp, pkg_mtime: pmt, drm_fp: dfp }
+    }
+    let .Some(raw) = read_file_opt(path) else {
+        return FastCache { ts: now, kernel_fp: kfp, pkg_mtime: pmt, drm_fp: dfp }
+    }
+    parse_fast_cache(raw, now, kfp, pmt, dfp)
+}
+
+priv fn save_fast_cache(c: FastCache, enabled: bool) needs { std.sys.Env, std.sys.Fs } {
+    if !enabled || !c.dirty { return () }
+    let .Some(cd) = cache_dir_path() else { return () }
+    ensure_dir_chain(cd)
+    write_text_atomic(std.path.join(cd, "fast.cache"), serialize_fast_cache(c))
+}
+
+priv fn cpu_stat_file_path() -> Option<str> needs { std.sys.Env } {
+    let cd = cache_dir_path()?
+    .Some(std.path.join(cd, "cpu_stat"))
+}
+
+priv fn serialize_cpu_stat(total: u64, idle: u64, ts: u64) -> str {
+    "${total} ${idle} ${ts}\n"
+}
+
+priv fn parse_cpu_stat(raw: str) -> Option<(u64, u64, u64)> {
+    let parts = std.text.split_whitespace(raw.trim())
+    if parts.len() < 3 { return .None }
+    let t = parse_u64_prefix(parts[0])?
+    let idle = parse_u64_prefix(parts[1])?
+    let ts = parse_u64_prefix(parts[2])?
+    .Some((t, idle, ts))
+}
+
+priv fn load_cpu_stat() -> Option<(u64, u64, u64)> needs { std.sys.Env, std.sys.Fs } {
+    let path = cpu_stat_file_path()?
+    parse_cpu_stat(read_file_opt(path)?)
+}
+
+priv fn save_cpu_stat(total: u64, idle: u64, ts: u64) needs { std.sys.Env, std.sys.Fs } {
+    let .Some(cd) = cache_dir_path() else { return () }
+    ensure_dir_chain(cd)
+    write_text_atomic(std.path.join(cd, "cpu_stat"), serialize_cpu_stat(total, idle, ts))
+}
+
+priv fn encode_pci_gpus(gpus: Vec<PciGpu>) -> str {
+    let parts: Vec<str> = []
+    for g in gpus {
+        let flag = if g.is_discrete { "1" } else { "0" }
+        parts.push("${g.slot}|${flag}|${g.base_label}")
+    }
+    std.text.join(parts, "\t")
+}
+
+priv fn decode_pci_gpus(raw: str) -> Vec<PciGpu> {
+    if raw.trim().is_empty() { return [] }
+    let out: Vec<PciGpu> = []
+    for rec in raw.split("\t") {
+        let .Some((slot, rest)) = split_once_pair(rec, "|") else { continue }
+        let .Some((flag, base_lbl)) = split_once_pair(rest, "|") else { continue }
+        if base_lbl.is_empty() { continue }
+        out.push(PciGpu {
+            slot
+            base_label: base_lbl.clone()
+            label: base_lbl
+            is_discrete: flag == "1"
+        })
+    }
+    out
+}

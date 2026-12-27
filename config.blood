@@ -1,0 +1,640 @@
+namespace bloodfetch
+
+priv struct ModuleSpec {
+    name: str
+    label: str = ""
+    icon: str = ""
+    color: str = ""
+    value_color: str = ""
+    format: str = ""
+    value: str = ""
+    command: str = ""
+    path: str = ""
+    gpu_type: str = ""
+    bar: Option<bool> = .None
+    bar_width: u64 = 0
+    bar_style: str = ""
+}
+
+priv struct Config {
+    preset: str = ""
+    cache: bool = true
+    logo: str = "auto"
+    logo_position: str = "left"
+    no_logo: bool = false
+    no_color: bool = false
+    color: str = ""
+    theme: str = "blood"
+    gradient: str = ""
+    gradient_dir: str = "h"
+    banner: str = "auto"
+    max_width: u64 = 0
+    padding: u64 = 1
+    center: bool = false
+    vcenter: bool = false
+    clear: bool = false
+    border: bool = false
+    border_style: str = "rounded"
+    border_color: str = ""
+    border_title: str = ""
+    icons: bool = true
+    icon_only: bool = false
+    icon_style: str = "auto"
+    header_style: str = "underline"
+    palette: bool = true
+    palette_block: bool = true
+    palette_symbol: str = "●"
+    palette_rows: u64 = 1
+    palette_position: str = "bottom"
+    palette_style: str = ""
+    bars: bool = false
+    bar_width: u64 = 10
+    bar_style: str = "blocks"
+    threshold_colors: bool = false
+    separator: str = ":"
+    disk_path: str = "/"
+    image: str = ""
+    image_dir: str = "~/.config/bloodfetch/logos"
+    random_image: bool = false
+    keep_logo: bool = false
+    protocol: str = "auto"
+    symbols: str = "auto"
+    dither: str = "none"
+    font_ratio: f64 = 0.0
+    kitty_transport: str = "auto"
+    video_sound: bool = false
+    image_width: u64 = 38
+    image_height: u64 = 20
+    auto_color: bool = true
+    logo_cache: str = "true"
+    ascii: str = ""
+    ascii_anim: str = ""
+    fps: u64 = 8
+    frames: u64 = 0
+    infinite: bool = false
+    hold: bool = false
+    exit_on_key: bool = true
+    live: bool = false
+    custom_label: str = ""
+    custom_value: str = ""
+    modules: Vec<str> = []
+    module_specs: Vec<ModuleSpec> = []
+}
+
+priv fn available_preset_names() -> Vec<str> {
+    ["default", "minimal", "clean", "dots", "card", "brackets", "neofetch", "retro", "modern", "compact"]
+}
+
+/// Applies one of `rustfetch`'s 10 layout presets onto `cfg`.
+priv fn apply_preset(mut cfg: Config, name: str) -> bool {
+    match std.text.ascii_lower_str(name.trim()) {
+        "default" => { cfg.preset = "default"; true }
+        "minimal" => {
+            cfg.preset = "minimal"
+            cfg.icons = false
+            cfg.separator = ":"
+            cfg.no_color = true
+            cfg.no_logo = true
+            cfg.modules = ["os", "kernel", "uptime", "shell", "cpu", "memory", "disk"]
+            cfg.module_specs = []
+            true
+        }
+        "clean" => {
+            cfg.preset = "clean"
+            cfg.icon_only = true
+            cfg.separator = ""
+            cfg.padding = 1
+            cfg.no_color = true
+            cfg.modules = ["os", "kernel", "desktop", "shell", "terminal", "cpu", "gpu", "memory", "uptime"]
+            cfg.module_specs = []
+            true
+        }
+        "dots" => {
+            cfg.preset = "dots"
+            cfg.icon_only = true
+            cfg.separator = "•"
+            cfg.padding = 1
+            cfg.palette_block = false
+            cfg.palette_symbol = "●"
+            cfg.modules = ["os", "kernel", "uptime", "shell", "terminal", "cpu", "gpu", "memory", "disk"]
+            cfg.module_specs = []
+            true
+        }
+        "card" | "modern-card" => {
+            cfg.preset = "card"
+            cfg.border = true
+            cfg.border_style = "rounded"
+            cfg.padding = 2
+            cfg.center = true
+            cfg.palette_position = "bottom"
+            cfg.modules = ["os", "host", "kernel", "uptime", "break", "shell", "terminal", "desktop", "break", "cpu", "gpu", "memory", "disk"]
+            cfg.module_specs = []
+            true
+        }
+        "brackets" => {
+            cfg.preset = "brackets"
+            cfg.border = true
+            cfg.border_style = "brackets"
+            cfg.padding = 2
+            cfg.center = true
+            true
+        }
+        "neofetch" => {
+            cfg.preset = "neofetch"
+            cfg.separator = ":"
+            cfg.padding = 1
+            cfg.palette_block = true
+            cfg.palette_rows = 2
+            cfg.palette_position = "bottom"
+            true
+        }
+        "retro" => {
+            cfg.preset = "retro"
+            cfg.border = true
+            cfg.border_style = "rounded"
+            cfg.palette_block = false
+            cfg.palette_symbol = "󰮯"
+            cfg.bars = true
+            cfg.bar_width = 10
+            true
+        }
+        "modern" => {
+            cfg.preset = "modern"
+            cfg.center = true
+            cfg.separator = "->"
+            cfg.palette_block = true
+            cfg.bars = true
+            cfg.bar_width = 10
+            true
+        }
+        "compact" => {
+            cfg.preset = "compact"
+            cfg.padding = 1
+            cfg.no_color = true
+            cfg.modules = ["os", "host", "kernel", "uptime", "shell", "cpu", "memory"]
+            cfg.module_specs = []
+            true
+        }
+        _ => false
+    }
+}
+
+priv fn default_config_text() -> str {
+    r#"# ==============================================================================
+# BloodFetch configuration (~/.config/bloodfetch/config)
+# ==============================================================================
+
+[general]
+theme            = blood         # blood, distro, catppuccin*, dracula, tokyo, gruvbox, nord, rose-pine, cyberpunk, monokai, onedark, solarized
+# preset         = default       # default, minimal, clean, dots, card, brackets, neofetch, retro, modern, compact
+cache            = true          # cache static hardware/PCI/packages (~/.cache/bloodfetch/fast.cache)
+padding          = 1             # horizontal outer margin in spaces
+center           = false         # center entire output horizontally in terminal
+vcenter          = false         # center output vertically in terminal
+clear            = false         # clear terminal screen before drawing
+icons            = true          # show icons next to labels
+icon_only        = false         # hide label text, keep icons only
+icon_style       = auto          # auto, nerd, ascii, emoji, none
+header_style     = underline     # underline, pill, gradient, plain
+separator        = :             # separator between label and value
+disk             = /             # default mount point for disk module
+# live           = false         # continuous refresh monitor (--live)
+
+[logo]
+logo             = auto          # auto (single Blood drop), cachyos, arch, fedora, ...
+position         = left          # left, right, top, bottom, none
+banner           = auto          # auto, on, off
+# color          = #ef4444       # override accent / logo color
+
+[image]
+# image          = ~/Pictures/logo.png
+image_dir        = ~/.config/bloodfetch/logos
+random_image     = false         # pick random image from image_dir (3-item LRU)
+keep_logo        = false         # reuse last randomly picked image
+protocol         = auto          # auto, kitty, kitty-direct, sixel, iterm, octant, sextant, braille, halfblock, ascii
+symbols          = auto          # auto, half, sextant, octant, braille, ascii
+dither           = none          # none, ordered, diffusion
+# font_ratio     = 0.5           # override cell_w / cell_h ratio
+kitty_transport  = auto          # auto, direct, file, temp, shm
+video_sound      = false
+image_width      = 38
+image_height     = 20
+auto_color       = true
+logo_cache       = true          # true, false, regen
+
+[ascii]
+# ascii          = ~/.config/bloodfetch/logo.txt
+# ascii_anim     = ~/.config/bloodfetch/anim/
+fps              = 8
+frames           = 0
+infinite         = false
+hold             = false
+exit_on_key      = true
+
+[border]
+border           = false
+border_style     = rounded       # rounded, single, heavy, double, dashed, brackets, block, ascii
+# border_color   = #b91c1c
+# border_title   = BloodFetch
+
+[palette]
+palette          = true
+palette_block    = true          # true = swatch bar, false = colored symbols
+palette_symbol   = ●
+palette_rows     = 1             # 1 or 2
+palette_position = bottom        # bottom, top, none
+# palette_style  = block         # block, pill, circle, diamond, square
+
+[bars]
+bars             = false         # global default percentage bars
+bar_width        = 10
+bar_style        = blocks        # blocks, smooth, gradient, line, dots, ascii
+
+# ==============================================================================
+# Modules (customize color, value_color, icon, label, format, bar, or add custom)
+# ==============================================================================
+# Per-module fields:
+#   label, icon ("-" hides), color, value_color, format ("{value}" / "{}"),
+#   bar, bar_width, bar_style, path (disk), type (dgpu/igpu/all),
+#   value (custom/text/divider), command (shell command)
+
+[[modules]]
+name = os
+
+[[modules]]
+name = host
+
+[[modules]]
+name = kernel
+
+[[modules]]
+name = uptime
+
+[[modules]]
+name = packages
+
+[[modules]]
+name = shell
+
+[[modules]]
+name = display
+
+[[modules]]
+name = desktop
+
+[[modules]]
+name = terminal
+
+[[modules]]
+name = cpu
+
+[[modules]]
+name = gpu
+
+[[modules]]
+name = memory
+
+[[modules]]
+name = disk
+"#
+}
+
+priv fn format_module_specs_dump(specs: Vec<ModuleSpec>) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(specs.len() * 64)
+    for sp in specs {
+        out.push_str("\n[[modules]]\n")
+        out.push_str("name = ${sp.name}\n")
+        if !sp.label.is_empty() { out.push_str("label = ${sp.label}\n") }
+        if !sp.icon.is_empty() { out.push_str("icon = ${sp.icon}\n") }
+        if !sp.color.is_empty() { out.push_str("color = ${sp.color}\n") }
+        if !sp.value_color.is_empty() { out.push_str("value_color = ${sp.value_color}\n") }
+        if !sp.format.is_empty() { out.push_str("format = ${sp.format}\n") }
+        if !sp.value.is_empty() { out.push_str("value = ${sp.value}\n") }
+        if !sp.command.is_empty() { out.push_str("command = ${sp.command}\n") }
+        if !sp.path.is_empty() { out.push_str("path = ${sp.path}\n") }
+        if !sp.gpu_type.is_empty() { out.push_str("type = ${sp.gpu_type}\n") }
+        if sp.bar is .Some(b) { out.push_str("bar = ${b}\n") }
+        if sp.bar_width > 0 { out.push_str("bar_width = ${sp.bar_width}\n") }
+        if !sp.bar_style.is_empty() { out.push_str("bar_style = ${sp.bar_style}\n") }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn dump_config_text(cfg: Config) -> str {
+    let mods_section = if !cfg.module_specs.is_empty() {
+        format_module_specs_dump(cfg.module_specs)
+    } else {
+        let mods = if cfg.modules.is_empty() {
+            std.text.join(default_module_order(), ",")
+        } else {
+            std.text.join(cfg.modules, ",")
+        }
+        "\n[modules]\nmodules          = ${mods}\n"
+    }
+    """
+[general]
+theme            = ${cfg.theme}
+preset           = ${cfg.preset}
+cache            = ${cfg.cache}
+max_width        = ${cfg.max_width}
+padding          = ${cfg.padding}
+center           = ${cfg.center}
+vcenter          = ${cfg.vcenter}
+clear            = ${cfg.clear}
+icons            = ${cfg.icons}
+icon_only        = ${cfg.icon_only}
+icon_style       = ${cfg.icon_style}
+header_style     = ${cfg.header_style}
+separator        = ${cfg.separator}
+disk             = ${cfg.disk_path}
+live             = ${cfg.live}
+
+[logo]
+logo             = ${cfg.logo}
+position         = ${cfg.logo_position}
+banner           = ${cfg.banner}
+color            = ${cfg.color}
+gradient         = ${cfg.gradient}
+gradient_dir     = ${cfg.gradient_dir}
+no_logo          = ${cfg.no_logo}
+
+[image]
+image            = ${cfg.image}
+image_dir        = ${cfg.image_dir}
+random_image     = ${cfg.random_image}
+keep_logo        = ${cfg.keep_logo}
+protocol         = ${cfg.protocol}
+symbols          = ${cfg.symbols}
+dither           = ${cfg.dither}
+font_ratio       = ${cfg.font_ratio}
+kitty_transport  = ${cfg.kitty_transport}
+video_sound      = ${cfg.video_sound}
+image_width      = ${cfg.image_width}
+image_height     = ${cfg.image_height}
+auto_color       = ${cfg.auto_color}
+logo_cache       = ${cfg.logo_cache}
+
+[ascii]
+ascii            = ${cfg.ascii}
+ascii_anim       = ${cfg.ascii_anim}
+fps              = ${cfg.fps}
+frames           = ${cfg.frames}
+infinite         = ${cfg.infinite}
+hold             = ${cfg.hold}
+exit_on_key      = ${cfg.exit_on_key}
+
+[border]
+border           = ${cfg.border}
+border_style     = ${cfg.border_style}
+border_color     = ${cfg.border_color}
+border_title     = ${cfg.border_title}
+
+[palette]
+palette          = ${cfg.palette}
+palette_block    = ${cfg.palette_block}
+palette_symbol   = ${cfg.palette_symbol}
+palette_rows     = ${cfg.palette_rows}
+palette_position = ${cfg.palette_position}
+palette_style    = ${cfg.palette_style}
+
+[bars]
+bars             = ${cfg.bars}
+bar_width        = ${cfg.bar_width}
+bar_style        = ${cfg.bar_style}
+threshold_colors = ${cfg.threshold_colors}
+${mods_section}
+"""
+}
+
+priv fn parse_bool(val: str) -> Option<bool> {
+    match std.text.ascii_lower_str(val.trim()) {
+        "true" | "1" | "yes" | "on" => .Some(true)
+        "false" | "0" | "no" | "off" => .Some(false)
+        _ => .None
+    }
+}
+
+priv fn parse_module_list(val: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in val.split(",") {
+        let p = std.text.ascii_lower_str(part.trim())
+        if !p.is_empty() {
+            out.push(p)
+        }
+    }
+    out
+}
+
+/// Strips an unquoted `# comment` suffix from a config value while preserving `#hex` colors.
+priv fn strip_inline_comment(raw: str) -> str {
+    let s = raw.trim()
+    let bytes: [u8] = s
+    let quote: u8 = 0
+    let end = loop (i: u64 = 0) {
+        if i >= bytes.len() { break i }
+        let b = bytes[i]
+        if quote != 0 {
+            if b == quote { quote = 0 }
+            continue(i + 1)
+        }
+        if b == '"' || b == '\'' {
+            quote = b
+            continue(i + 1)
+        }
+        if b == '#' && i > 0 && (bytes[i - 1] == ' ' || bytes[i - 1] == '\t') {
+            break i
+        }
+        continue(i + 1)
+    }
+    let out: view str = s[0..end]
+    out.to_owned()
+}
+
+priv fn normalize_logo_cache(val: str) -> Option<str> {
+    match std.text.ascii_lower_str(val.trim()) {
+        "true" | "1" | "yes" | "on" => .Some("true")
+        "false" | "0" | "no" | "off" => .Some("false")
+        "regen" | "refresh" | "rebuild" => .Some("regen")
+        _ => .None
+    }
+}
+
+/// Applies a sectioned `key = value` config string onto `cfg` (including `[[modules]]` blocks).
+priv fn apply_config_text(mut cfg: Config, content: str) {
+    let section = ""
+    let in_module_block = false
+    for raw_line in content.lines() {
+        let line = raw_line.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        if line == "[[modules]]" || line == "[[module]]" {
+            cfg.module_specs.push(ModuleSpec { name: "" })
+            section = "[[modules]]"
+            in_module_block = true
+            continue
+        }
+        if line.starts_with("[") && line.ends_with("]") {
+            let inner: view str = line[1..(line.len() - 1)]
+            section = std.text.ascii_lower_str(inner.trim())
+            in_module_block = false
+            continue
+        }
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        let key = std.text.ascii_lower_str(k.trim())
+        let val = unquote(strip_inline_comment(v))
+        if in_module_block && !cfg.module_specs.is_empty() {
+            let idx = cfg.module_specs.len() - 1
+            let sp = cfg.module_specs[idx].clone()
+            match key {
+                "name" => sp.name = std.text.ascii_lower_str(val)
+                "label" => sp.label = val
+                "icon" => sp.icon = val
+                "color" => sp.color = val
+                "value_color" => sp.value_color = val
+                "format" => sp.format = val
+                "value" | "text" => sp.value = val
+                "command" | "cmd" => sp.command = val
+                "path" => sp.path = val
+                "type" | "gpu_type" => sp.gpu_type = std.text.ascii_lower_str(val)
+                "bar" => if parse_bool(val) is .Some(b) { sp.bar = .Some(b) }
+                "bar_width" => if parse_u64_prefix(val) is .Some(n) { sp.bar_width = std.num.clamp(n, 4, 40) }
+                "bar_style" => if !val.is_empty() { sp.bar_style = std.text.ascii_lower_str(val) }
+                _ => ()
+            }
+            cfg.module_specs[idx] = sp
+            continue
+        }
+        match key {
+            "enabled" => if parse_bool(val) is .Some(b) {
+                match section {
+                    "palette" => cfg.palette = b
+                    "bars" => cfg.bars = b
+                    "cache" => cfg.cache = b
+                    _ => cfg.border = b
+                }
+            }
+            "position" => if !val.is_empty() {
+                let pv = std.text.ascii_lower_str(val)
+                if section == "palette" {
+                    cfg.palette_position = pv
+                } else {
+                    cfg.logo_position = pv
+                }
+            }
+            "color" => {
+                if section == "border" { cfg.border_color = val } else { cfg.color = val }
+            }
+            "style" => if !val.is_empty() {
+                if section == "bars" {
+                    cfg.bar_style = std.text.ascii_lower_str(val)
+                } else if section == "border" {
+                    cfg.border_style = val
+                } else if section == "palette" {
+                    cfg.palette_style = std.text.ascii_lower_str(val)
+                }
+            }
+            "title" => if section == "border" { cfg.border_title = val }
+            "width" => if parse_u64_prefix(val) is .Some(n) {
+                if section == "bars" {
+                    cfg.bar_width = std.num.clamp(n, 4, 40)
+                } else if n > 0 && n <= 256 {
+                    cfg.image_width = n
+                }
+            }
+            "height" => if (section == "image" || section.is_empty()) {
+                if parse_u64_prefix(val) is .Some(n) && n > 0 && n <= 128 { cfg.image_height = n }
+            }
+            "preset" => if !val.is_empty() { let _ok = apply_preset(mut cfg, val) }
+            "cache" => if parse_bool(val) is .Some(b) { cfg.cache = b }
+            "logo" | "distro" => if !val.is_empty() { cfg.logo = val }
+            "logo_position" => if !val.is_empty() { cfg.logo_position = std.text.ascii_lower_str(val) }
+            "no_logo" => if parse_bool(val) is .Some(b) { cfg.no_logo = b }
+            "no_color" => if parse_bool(val) is .Some(b) { cfg.no_color = b }
+            "theme" => if !val.is_empty() { cfg.theme = val }
+            "banner" => match std.text.ascii_lower_str(val.trim()) {
+                "auto" | "on" | "off" => cfg.banner = std.text.ascii_lower_str(val.trim())
+                "true" | "1" | "yes" => cfg.banner = "on"
+                "false" | "0" | "no" => cfg.banner = "off"
+                _ => ()
+            }
+            "max_width" => if parse_u64_prefix(val) is .Some(n) && n <= 512 { cfg.max_width = n }
+            "padding" | "box_padding" => if parse_u64_prefix(val) is .Some(n) && n <= 64 { cfg.padding = n }
+            "center" => if parse_bool(val) is .Some(b) { cfg.center = b }
+            "vcenter" => if parse_bool(val) is .Some(b) { cfg.vcenter = b }
+            "clear" | "clear_screen" => if parse_bool(val) is .Some(b) { cfg.clear = b }
+            "border" => if parse_bool(val) is .Some(b) { cfg.border = b }
+            "border_style" => if !val.is_empty() { cfg.border_style = val }
+            "border_color" => cfg.border_color = val
+            "border_title" => cfg.border_title = val
+            "icons" => if parse_bool(val) is .Some(b) { cfg.icons = b }
+            "icon_only" => if parse_bool(val) is .Some(b) { cfg.icon_only = b }
+            "icon_style" => if !val.is_empty() { cfg.icon_style = std.text.ascii_lower_str(val) }
+            "header_style" => if !val.is_empty() { cfg.header_style = std.text.ascii_lower_str(val) }
+            "palette" => if parse_bool(val) is .Some(b) { cfg.palette = b }
+            "palette_block" | "block" => if parse_bool(val) is .Some(b) { cfg.palette_block = b }
+            "palette_symbol" | "symbol" => if !val.is_empty() { cfg.palette_symbol = val }
+            "palette_rows" | "rows" => if parse_u64_prefix(val) is .Some(n) { cfg.palette_rows = std.num.clamp(n, 1, 2) }
+            "palette_position" => if !val.is_empty() { cfg.palette_position = std.text.ascii_lower_str(val) }
+            "palette_style" => cfg.palette_style = std.text.ascii_lower_str(val)
+            "bars" | "bar" => if parse_bool(val) is .Some(b) { cfg.bars = b }
+            "bar_width" => if parse_u64_prefix(val) is .Some(n) { cfg.bar_width = std.num.clamp(n, 4, 40) }
+            "bar_style" => if !val.is_empty() { cfg.bar_style = std.text.ascii_lower_str(val) }
+            "threshold_colors" => if parse_bool(val) is .Some(b) { cfg.threshold_colors = b }
+            "gradient" => cfg.gradient = val
+            "gradient_dir" => if !val.is_empty() { cfg.gradient_dir = std.text.ascii_lower_str(val) }
+            "symbols" => if !val.is_empty() { cfg.symbols = std.text.ascii_lower_str(val) }
+            "dither" => if !val.is_empty() { cfg.dither = std.text.ascii_lower_str(val) }
+            "font_ratio" => if (try std.num.parse_f64(val)).ok() is .Some(fr) && fr > 0.05 && fr < 4.0 { cfg.font_ratio = fr }
+            "kitty_transport" => if !val.is_empty() { cfg.kitty_transport = std.text.ascii_lower_str(val) }
+            "video_sound" | "sound" => if parse_bool(val) is .Some(b) { cfg.video_sound = b }
+            "separator" => cfg.separator = val
+            "disk" | "disk_path" => if !val.is_empty() { cfg.disk_path = val }
+            "image" | "image_path" => cfg.image = val
+            "image_dir" => if !val.is_empty() { cfg.image_dir = val }
+            "random_image" => if parse_bool(val) is .Some(b) { cfg.random_image = b }
+            "keep_logo" => if parse_bool(val) is .Some(b) { cfg.keep_logo = b }
+            "protocol" => if !val.is_empty() { cfg.protocol = val }
+            "image_width" | "image_width_cols" => if parse_u64_prefix(val) is .Some(n) && n > 0 && n <= 256 { cfg.image_width = n }
+            "image_height" => if parse_u64_prefix(val) is .Some(n) && n > 0 && n <= 128 { cfg.image_height = n }
+            "auto_color" => if parse_bool(val) is .Some(b) { cfg.auto_color = b }
+            "logo_cache" => if normalize_logo_cache(val) is .Some(m) { cfg.logo_cache = m }
+            "ascii" | "ascii_path" => cfg.ascii = val
+            "ascii_anim" | "anim" => cfg.ascii_anim = val
+            "fps" => if parse_u64_prefix(val) is .Some(n) && n > 0 && n <= 120 { cfg.fps = n }
+            "frames" => if parse_u64_prefix(val) is .Some(n) { cfg.frames = n }
+            "infinite" => if parse_bool(val) is .Some(b) { cfg.infinite = b }
+            "hold" => if parse_bool(val) is .Some(b) { cfg.hold = b }
+            "exit_on_key" => if parse_bool(val) is .Some(b) { cfg.exit_on_key = b }
+            "live" => if parse_bool(val) is .Some(b) { cfg.live = b }
+            "modules" => {
+                let list = parse_module_list(val)
+                if !list.is_empty() { cfg.modules = list }
+            }
+            _ => ()
+        }
+    }
+}
+
+priv fn expand_tilde(path: str) -> str needs { std.sys.Env } {
+    if path == "~" {
+        return env_opt("HOME") ?? path.clone()
+    }
+    if path.starts_with("~/") {
+        if env_opt("HOME") is .Some(home) {
+            let rest: view str = path[2..]
+            return std.path.join(home, rest.to_owned())
+        }
+    }
+    path.clone()
+}
+
+priv fn default_config_path() -> Option<str> needs { std.sys.Env } {
+    let base: Option<str> = match env_opt("XDG_CONFIG_HOME") {
+        .Some(x) => .Some(x)
+        .None => match env_opt("HOME") {
+            .Some(h) => .Some(std.path.join(h, ".config"))
+            .None => .None
+        }
+    }
+    let dir = base?
+    .Some(std.path.join(dir, "bloodfetch/config"))
+}

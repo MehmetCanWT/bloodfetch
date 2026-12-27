@@ -1,0 +1,554 @@
+namespace bloodfetch
+
+/// Native C shims (`c/sysinfo.c` and `c/media.c`).
+priv extern service SysInfoFfi {
+    fn statvfs_bytes(path: std.ffi.CStr, mut out: [u64]) -> i32 = "bf_statvfs";
+    fn cell_size(mut out: [u64]) -> i32 = "bf_cell_size";
+    fn winsize(mut out: [u64]) -> i32 = "bf_winsize";
+    fn stat_birth(path: std.ffi.CStr, use_mtime: i32, mut out: [u64]) -> i32 = "bf_stat_birth";
+    fn unix_secs() -> u64 = "bf_unix_secs";
+    fn rand_u64() -> u64 = "bf_rand_u64";
+    fn local_ipv4(preferred: std.ffi.CStr, mut buf: [u8]) -> i32 = "bf_local_ipv4";
+    fn sleep_ms(ms: u64) = "bf_sleep_ms";
+    fn raw_enter() -> i32 = "bf_raw_enter";
+    fn raw_exit() = "bf_raw_exit";
+    fn poll_key(timeout_ms: u64) -> i32 = "bf_poll_key";
+    fn term_signals_install(restore_cursor: i32, restore_decawm: i32) = "bf_term_signals_install";
+    fn term_signals_poll() -> i32 = "bf_term_signals_poll";
+    fn term_signals_restore() = "bf_term_signals_restore";
+    fn run_cmd(argv_nul: [u8], timeout_ms: u64, mut out: [u8]) -> i32 = "bf_run_cmd";
+    fn run_cmds_parallel(batch: [u8], timeout_ms: u64, mut out: [u8]) -> i32 = "bf_run_cmds_parallel";
+    fn pci_lookup_batch(pci_ids_path: std.ffi.CStr, pairs_nul: [u8], mut out: [u8]) -> i32 = "bf_pci_lookup_batch";
+    fn img_open_opts(path: std.ffi.CStr, max_frames: u32) -> u64 = "bf_img_open_opts";
+    fn img_encode_png(rgba: [u8], w: u64, h: u64, mut out: [u8]) -> i32 = "bf_img_encode_png";
+    fn img_info(handle: u64, mut out: [u64]) -> i32 = "bf_img_info";
+    fn img_loop_count(handle: u64) -> u32 = "bf_img_loop_count";
+    fn img_frame_delay(handle: u64, idx: u64) -> u64 = "bf_img_frame_delay";
+    fn img_frame_rgba(handle: u64, idx: u64, mut dst: [u8]) -> i32 = "bf_img_frame_rgba";
+    fn img_resize_rgba(src: [u8], sw: u64, sh: u64, mut dst: [u8], dw: u64, dh: u64) -> i32 = "bf_img_resize_rgba";
+    fn img_close(handle: u64) = "bf_img_close";
+    fn shm_write(name: std.ffi.CStr, data: [u8]) -> i32 = "bf_shm_write";
+    fn term_probe(timeout_ms: u64, mut out: [u8]) -> i32 = "bf_term_probe";
+    fn video_open(path: std.ffi.CStr, w: u64, h: u64, fps: u64, with_sound: i32) -> u64 = "bf_video_open";
+    fn video_read_frame(handle: u64, mut dst: [u8]) -> i32 = "bf_video_read_frame";
+    fn video_close(handle: u64) = "bf_video_close";
+    fn tty_name(mut buf: [u8]) -> i32 = "bf_tty_name";
+}
+
+/// Returns a sanitized cache key for the controlling TTY (e.g. `dev_pts_3`).
+priv fn current_tty_key() -> Option<str> needs { SysInfoFfi } {
+    let buf: Vec<u8> = Vec.filled<u8>(128, 0)
+    let n: i32 = SysInfoFfi.tty_name(mut buf.slice_mut(0, 128))
+    if n <= 0 { return .None }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n.to_u64())
+    let started = false
+    for i in 0..n.to_u64() {
+        let b = buf[i]
+        let is_alnum = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if is_alnum {
+            out.push_byte(b)
+            started = true
+        } else if started {
+            out.push_byte('_')
+        }
+    }
+    let s = out.to_str() ?? ""
+    if s.is_empty() { .None } else { .Some(s) }
+}
+
+/// Runs an external command (NUL-delimited argv bytes) with a hard timeout in ms.
+priv fn run_cmd_timeout(argv: Vec<str>, timeout_ms: u64) -> Option<str> needs { SysInfoFfi } {
+    if argv.is_empty() { return .None }
+    let packed: std.bytes.Bytes = std.bytes.Bytes.with_capacity(128)
+    for arg in argv {
+        let ab: [u8] = arg
+        for b in ab {
+            if b != 0 { packed.push_byte(b) }
+        }
+        packed.push_byte(0)
+    }
+    let out_buf: Vec<u8> = Vec.filled<u8>(65536, 0)
+    let n: i32 = SysInfoFfi.run_cmd(packed.view_of(), timeout_ms, mut out_buf.slice_mut(0, 65536))
+    if n < 0 { return .None }
+    let slice: [u8] = out_buf.view_of()[0..n.to_u64()]
+    .Some(std.text.from_utf8_lossy(slice))
+}
+
+priv fn read_i32_le_bytes(b: [u8], off: u64) -> i32 {
+    let u: u32 = b[off].to_u32()
+        | (b[off + 1].to_u32() << 8)
+        | (b[off + 2].to_u32() << 16)
+        | (b[off + 3].to_u32() << 24)
+    if (u & 0x8000_0000) != 0 {
+        let base: i64 = 0x1_0000_0000
+        0 - (base - u.to_i64()).to_i32()
+    } else {
+        u.to_i32()
+    }
+}
+
+/// Runs up to 16 tagged commands concurrently under a shared timeout.
+priv fn run_cmds_parallel(jobs: Vec<(str, Vec<str>)>, timeout_ms: u64) -> Map<str, Option<str>> needs { SysInfoFfi } {
+    let res: Map<str, Option<str>> = Map.new()
+    if jobs.is_empty() { return res }
+    let count = std.num.min(jobs.len(), 16)
+    let batch: std.bytes.Bytes = std.bytes.Bytes.with_capacity(512)
+    batch.push_u32_le(count.to_u32())
+    for ji in 0..count {
+        let .Some(job) = jobs.get_view(ji) else { continue }
+        batch.push_u32_le(job.1.len().to_u32())
+        for arg in job.1 {
+            let ab: [u8] = arg
+            batch.push_u32_le(ab.len().to_u32())
+            batch.push_bytes(ab)
+        }
+    }
+    let out_cap: u64 = 262144
+    let out_buf: Vec<u8> = Vec.filled<u8>(out_cap, 0)
+    let n: i32 = SysInfoFfi.run_cmds_parallel(batch.view_of(), timeout_ms, mut out_buf.slice_mut(0, out_cap))
+    if n < 0 { return res }
+    let total = n.to_u64()
+    let bv: [u8] = out_buf.view_of()
+    loop (ji: u64 = 0, off: u64 = 0) {
+        if ji >= count || off + 4 > total { break () }
+        let slen = read_i32_le_bytes(bv, off)
+        let next_off = off + 4
+        let .Some(job) = jobs.get_view(ji) else { break () }
+        let tag = job.0.clone()
+        if slen < 0 {
+            res.insert(tag, .None)
+            continue(ji + 1, next_off)
+        }
+        let ulen = slen.to_u64()
+        if next_off + ulen > total { break () }
+        let slice: [u8] = bv[next_off..(next_off + ulen)]
+        res.insert(tag, .Some(std.text.from_utf8_lossy(slice)))
+        continue(ji + 1, next_off + ulen)
+    }
+    res
+}
+/// Reads a raw binary file, returning `.None` on error.
+priv fn read_bytes_opt(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    (try std.sys.Fs.read(path)).ok()
+}
+
+// ============================================================================
+// OS Age (statx birth time with mtime fallback)
+// ============================================================================
+
+priv fn format_os_age(birth_secs: u64, now_secs: u64) -> Option<str> {
+    if birth_secs == 0 || now_secs < birth_secs { return .None }
+    let elapsed = now_secs - birth_secs
+    let total_days = elapsed / 86_400
+    let hours = (elapsed % 86_400) / 3600
+    if total_days >= 365 {
+        let years = total_days / 365
+        let rem = total_days % 365
+        let yu = if years == 1 { "year" } else { "years" }
+        if rem == 0 {
+            .Some("${years} ${yu}")
+        } else {
+            let du = if rem == 1 { "day" } else { "days" }
+            .Some("${years} ${yu}, ${rem} ${du}")
+        }
+    } else if total_days > 0 {
+        let du = if total_days == 1 { "day" } else { "days" }
+        if hours > 0 && total_days < 30 {
+            let hu = if hours == 1 { "hour" } else { "hours" }
+            .Some("${total_days} ${du}, ${hours} ${hu}")
+        } else {
+            .Some("${total_days} ${du}")
+        }
+    } else if hours > 0 {
+        let hu = if hours == 1 { "hour" } else { "hours" }
+        .Some("${hours} ${hu}")
+    } else {
+        .Some("< 1 hour")
+    }
+}
+
+priv fn stat_time_opt(path: str, use_mtime: bool) -> Option<u64> needs { SysInfoFfi } {
+    let out: [u64; 1] = [0]
+    let flag: i32 = if use_mtime { 1 } else { 0 }
+    let rc: i32 = provide { std.mem.Arena } {
+        let .Ok(cp) = try std.ffi.CStr.from_str(path) else { return .None }
+        SysInfoFfi.stat_birth(cp, flag, mut out)
+    }
+    if rc == 0 && out[0] > 946_684_800 { .Some(out[0]) } else { .None }
+}
+
+priv fn detect_os_age() -> Option<str> needs { SysInfoFfi } {
+    let oldest: Option<u64> = .None
+    for p in ["/ostree", "/sysroot", "/", "/var/log/installer", "/etc/machine-id", "/etc/os-release"] {
+        if stat_time_opt(p, false) is .Some(ts) {
+            oldest = match oldest {
+                .Some(cur) => .Some(std.num.min(ts, cur))
+                .None => .Some(ts)
+            }
+        }
+    }
+    if oldest.is_none() {
+        for p in ["/etc/machine-id", "/var/lib/dbus/machine-id", "/etc/os-release"] {
+            if stat_time_opt(p, true) is .Some(ts) {
+                oldest = match oldest {
+                    .Some(cur) => .Some(std.num.min(ts, cur))
+                    .None => .Some(ts)
+                }
+            }
+        }
+    }
+    format_os_age(oldest?, SysInfoFfi.unix_secs())
+}
+
+// ============================================================================
+// Font (KDE kdeglobals + GTK 3/4 settings.ini)
+// ============================================================================
+
+priv fn parse_kde_font(content: str) -> Option<str> {
+    for line in content.lines() {
+        if line.starts_with("font=") {
+            let rest_v: view str = line[5..]
+            let parts = rest_v.to_owned().split(",")
+            if parts.is_empty() { continue }
+            let name = parts[0].trim()
+            if name.is_empty() { continue }
+            if parts.len() >= 2 {
+                let sz = parts[1].trim()
+                if !sz.is_empty() { return .Some("${name} (${sz}pt) [Qt]") }
+            }
+            return .Some("${name} [Qt]")
+        }
+    }
+    .None
+}
+
+priv fn parse_gtk_font(content: str) -> Option<str> {
+    for line in content.lines() {
+        if line.starts_with("gtk-font-name=") {
+            let rest_v: view str = line[14..]
+            let cleaned = collapse_spaces(rest_v.to_owned().replace(",", " "))
+            if !cleaned.is_empty() { return .Some("${cleaned} [GTK]") }
+        }
+    }
+    .None
+}
+
+priv fn detect_font() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let cfg_dir: Option<str> = match env_opt("XDG_CONFIG_HOME") {
+        .Some(x) => .Some(x)
+        .None => match env_opt("HOME") {
+            .Some(h) => .Some(std.path.join(h, ".config"))
+            .None => .None
+        }
+    }
+    let dir = cfg_dir?
+    if read_file_opt(std.path.join(dir, "kdeglobals")) is .Some(kde) {
+        if parse_kde_font(kde) is .Some(f) { return .Some(f) }
+    }
+    for gv in ["gtk-4.0", "gtk-3.0"] {
+        if read_file_opt(std.path.join(dir, "${gv}/settings.ini")) is .Some(gtk) {
+            if parse_gtk_font(gtk) is .Some(f) { return .Some(f) }
+        }
+    }
+    .None
+}
+
+// ============================================================================
+// CPU Usage (/proc/stat delta)
+// ============================================================================
+
+priv fn parse_proc_stat_line(line: str) -> Option<(u64, u64)> {
+    if !line.starts_with("cpu ") { return .None }
+    let parts = std.text.split_whitespace(line)
+    if parts.len() < 5 { return .None }
+    let vals: Vec<u64> = []
+    for i in 1..parts.len() {
+        if i > 8 { break }
+        if parse_u64_prefix(parts[i]) is .Some(v) {
+            vals.push(v)
+        } else {
+            return .None
+        }
+    }
+    if vals.len() < 4 { return .None }
+    let idle = vals[3] + (if vals.len() > 4 { vals[4] } else { 0 })
+    let total: u64 = 0
+    for v in vals { total += v }
+    .Some((total, idle))
+}
+
+priv fn cpu_usage_pct(t1: u64, i1: u64, t2: u64, i2: u64) -> Option<u64> {
+    if t2 <= t1 { return .None }
+    let dt = t2 - t1
+    let di = if i2 > i1 { i2 - i1 } else { 0 }
+    let used = if dt > di { dt - di } else { 0 }
+    .Some(std.num.min((used.to_f64() * 100.0 / dt.to_f64() + 0.5).to_u64(), 100))
+}
+
+priv fn read_proc_stat_sample() -> Option<(u64, u64)> needs { std.sys.Fs } {
+    let content = read_file_opt("/proc/stat")?
+    for line in content.lines() {
+        if line.starts_with("cpu ") { return parse_proc_stat_line(line) }
+    }
+    .None
+}
+
+priv fn detect_cpu_usage() -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let (t2, i2) = read_proc_stat_sample()?
+    let now = SysInfoFfi.unix_secs()
+    if load_cpu_stat() is .Some((t1, i1, ts)) {
+        if t2 > t1 && now >= ts && (now - ts) <= 3600 {
+            save_cpu_stat(t2, i2, now)
+            if cpu_usage_pct(t1, i1, t2, i2) is .Some(p) {
+                return .Some("${p}%")
+            }
+        }
+    }
+    SysInfoFfi.sleep_ms(50)
+    let (t3, i3) = read_proc_stat_sample()?
+    save_cpu_stat(t3, i3, SysInfoFfi.unix_secs())
+    .Some("${cpu_usage_pct(t2, i2, t3, i3)?}%")
+}
+
+// ============================================================================
+// Network IO & Local IP
+// ============================================================================
+
+priv fn is_virtual_iface(name: str) -> bool {
+    if name == "lo" { return true }
+    for p in [
+        "docker", "veth", "br-", "virbr", "tun", "tap", "wg", "tailscale",
+        "zt", "vboxnet", "vmnet", "podman", "cni", "flannel", "kube", "lxc", "lxdbr",
+    ] {
+        if name.starts_with(p) { return true }
+    }
+    false
+}
+
+priv fn parse_default_route_iface(content: str) -> Option<str> {
+    let first = true
+    for line in content.lines() {
+        if first {
+            first = false
+            continue
+        }
+        let f = std.text.split_whitespace(line)
+        if f.len() >= 4 && f[1] == "00000000" {
+            let fl = f[3]
+            if !fl.is_empty() && fl != "0000" && fl != "0" {
+                return .Some(f[0].clone())
+            }
+        }
+    }
+    .None
+}
+
+priv fn detect_net_io_from(pref: str, net_ifaces: Vec<str>) -> Option<Entry> needs { std.sys.Fs } {
+    let best_iface = ""
+    let best_rx: u64 = 0
+    let best_tx: u64 = 0
+    let best_score: u64 = 0
+    let found = false
+    for name in net_ifaces {
+        if is_virtual_iface(name) { continue }
+        let dir = "/sys/class/net/${name}"
+        let up = (read_trimmed_opt("${dir}/operstate") ?? "") == "up"
+        let .Some(rx_s) = read_trimmed_opt("${dir}/statistics/rx_bytes") else { continue }
+        let .Some(tx_s) = read_trimmed_opt("${dir}/statistics/tx_bytes") else { continue }
+        let .Some(rx) = parse_u64_prefix(rx_s) else { continue }
+        let .Some(tx) = parse_u64_prefix(tx_s) else { continue }
+        if !up && rx == 0 && tx == 0 { continue }
+        let score: u64 = if !pref.is_empty() && name == pref {
+            1_000_000_000_000
+        } else if up {
+            1_000_000 + std.num.min(rx + tx, 999_999)
+        } else {
+            1
+        }
+        if !found || score > best_score {
+            found = true
+            best_score = score
+            best_iface = name.clone()
+            best_rx = rx
+            best_tx = tx
+        }
+    }
+    if !found { return .None }
+    let val = "↓ ${format_bytes_iec(best_rx)} / ↑ ${format_bytes_iec(best_tx)} (${best_iface})"
+    .Some(Entry { key: "net_io", label: "Network", icon: module_icon("net_io"), value: val })
+}
+
+priv fn detect_local_ip_from(pref: str) -> Option<str> needs { SysInfoFfi } {
+    let buf: Vec<u8> = Vec.filled<u8>(64, 0)
+    let n: i32 = provide { std.mem.Arena } {
+        let .Ok(cp) = try std.ffi.CStr.from_str(pref) else { return .None }
+        SysInfoFfi.local_ipv4(cp, mut buf.slice_mut(0, 64))
+    }
+    if n <= 0 { return .None }
+    let sl: [u8] = buf.view_of()[0..n.to_u64()]
+    .Some(std.text.from_utf8_lossy(sl))
+}
+
+// ============================================================================
+// Optional timeout-bounded subprocess modules (sound, media, bluetooth, wifi)
+// ============================================================================
+
+priv fn parse_wpctl_volume(output: str) -> Option<str> {
+    for line in output.lines() {
+        if line.starts_with("Volume:") {
+            let rest_v: view str = line[7..]
+            let rest = rest_v.trim()
+            let parts = std.text.split_whitespace(rest)
+            if parts.is_empty() { return .None }
+            let .Ok(vol) = try std.num.parse_f64(parts[0]) else { return .None }
+            if vol < 0.0 || vol.is_nan() { return .None }
+            let pct = std.num.min((vol * 100.0 + 0.5).to_u64(), 500)
+            return if rest.contains("[MUTED]") { .Some("${pct}% [MUTED]") } else { .Some("${pct}%") }
+        }
+    }
+    .None
+}
+
+priv fn parse_asound_cards(content: str) -> Option<str> {
+    for line in content.lines() {
+        if split_once_pair(line, "]: ") is .Some((_, right)) {
+            if split_once_pair(right, " - ") is .Some((_, desc)) {
+                let d = desc.trim()
+                if !d.is_empty() { return .Some(d) }
+            }
+        }
+    }
+    .None
+}
+
+priv fn get_prefetched_or_run(
+    prefetched: Map<str, Option<str>>,
+    tag: str,
+    argv: Vec<str>,
+    timeout_ms: u64,
+) -> Option<str> needs { SysInfoFfi } {
+    match prefetched.lookup(tag) {
+        .Some(res) => res
+        .None => run_cmd_timeout(argv, timeout_ms)
+    }
+}
+
+priv fn detect_sound_from(prefetched: Map<str, Option<str>>) -> Option<Entry> needs { std.sys.Fs, SysInfoFfi } {
+    if get_prefetched_or_run(prefetched, "sound", ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], 750) is .Some(out) {
+        if parse_wpctl_volume(out) is .Some(v) {
+            return .Some(Entry { key: "sound", label: "Sound", icon: module_icon("sound"), value: v })
+        }
+    }
+    let card = parse_asound_cards(read_file_opt("/proc/asound/cards")?)?
+    .Some(Entry { key: "sound", label: "Sound (card)", icon: module_icon("sound"), value: card })
+}
+
+priv fn detect_media_from(prefetched: Map<str, Option<str>>) -> Option<str> needs { SysInfoFfi } {
+    let out = get_prefetched_or_run(prefetched, "media", ["playerctl", "metadata", "--format", "{{artist}} - {{title}}"], 750)?
+    let t = out.trim()
+    if t.is_empty() || t == "-" { .None } else { .Some(t) }
+}
+
+priv fn detect_bluetooth_from(power_entries: Vec<str>, prefetched: Map<str, Option<str>>) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    let devices: Vec<str> = []
+    for name in power_entries {
+        if !name.starts_with("hid-") && !name.starts_with("hidpp") { continue }
+        let dir = "/sys/class/power_supply/${name}"
+        let resolved = (try std.sys.Fs.resolve(dir)).ok() ?? ""
+        if !std.text.ascii_lower_str(resolved).contains("bluetooth") { continue }
+        let model = read_trimmed_opt("${dir}/model_name") ?? name.clone()
+        let cap = parse_u64_prefix(read_trimmed_opt("${dir}/capacity") ?? "")
+        let desc = match cap {
+            .Some(p) => "${model} (${std.num.min(p, 100)}%)"
+            .None => model
+        }
+        if !devices.contains(desc) { devices.push(desc) }
+    }
+    if get_prefetched_or_run(prefetched, "bluetooth", ["bluetoothctl", "devices", "Connected"], 750) is .Some(out) {
+        for line in out.lines() {
+            if line.starts_with("Device ") {
+                let rest_v: view str = line[7..]
+                if split_once_pair(rest_v.trim(), " ") is .Some((_, name)) {
+                    let n = name.trim()
+                    if !n.is_empty() && !devices.contains(n) { devices.push(n) }
+                }
+            }
+        }
+    } else if devices.is_empty() {
+        // Fallback for BlueZ < 5.66 where `devices Connected` is unsupported.
+        if run_cmd_timeout(["bluetoothctl", "info"], 750) is .Some(info) {
+            if info.contains("Connected: yes") {
+                for line in info.lines() {
+                    let lt = line.trim()
+                    if lt.starts_with("Name:") {
+                        let nv: view str = lt[5..]
+                        let nm = nv.trim()
+                        if !nm.is_empty() && !devices.contains(nm) {
+                            devices.push(nm)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if devices.is_empty() { .None } else { .Some(std.text.join(devices, ", ")) }
+}
+
+priv fn find_wireless_iface_from(pref: str, net_ifaces: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    if !pref.is_empty() && path_exists("/sys/class/net/${pref}/wireless") {
+        return .Some(pref.clone())
+    }
+    for name in net_ifaces {
+        if !is_virtual_iface(name) && path_exists("/sys/class/net/${name}/wireless") {
+            return .Some(name.clone())
+        }
+    }
+    .None
+}
+
+priv fn detect_wifi_from(pref: str, net_ifaces: Vec<str>, prefetched: Map<str, Option<str>>) -> Option<str> needs { std.sys.Fs, SysInfoFfi } {
+    let iface = find_wireless_iface_from(pref, net_ifaces)?
+    if get_prefetched_or_run(prefetched, "wifi", ["iw", "dev", iface.clone(), "link"], 750) is .Some(out) {
+        let ssid = ""
+        let sig = ""
+        let freq = ""
+        for line in out.lines() {
+            let lt = line.trim()
+            if lt.starts_with("SSID:") {
+                let v: view str = lt[5..]
+                ssid = v.trim()
+            } else if lt.starts_with("signal:") {
+                let v: view str = lt[7..]
+                sig = v.trim()
+            } else if lt.starts_with("freq:") {
+                let v: view str = lt[5..]
+                freq = v.trim()
+            }
+        }
+        if !ssid.is_empty() {
+            let res = ssid.clone()
+            if !sig.is_empty() { res.push(" (${sig})") }
+            if parse_u64_prefix(freq) is .Some(f) {
+                let band = if f >= 5900 { "6 GHz" } else if f >= 4900 { "5 GHz" } else { "2.4 GHz" }
+                res.push(" [${band}]")
+            }
+            return .Some(res)
+        }
+    }
+    if run_cmd_timeout(["nmcli", "-t", "-g", "IN-USE,SSID,SIGNAL,FREQ", "dev", "wifi", "list", "--rescan", "no"], 750) is .Some(out) {
+        for line in out.lines() {
+            if line.starts_with("*:") {
+                let parts = line.split(":")
+                if parts.len() >= 3 && !parts[1].is_empty() {
+                    return .Some("${parts[1]} (${parts[2]}%)")
+                }
+            }
+        }
+    }
+    if run_cmd_timeout(["iwgetid", "-r", iface], 750) is .Some(out) {
+        let s = out.trim()
+        if !s.is_empty() { return .Some(s) }
+    }
+    .None
+}

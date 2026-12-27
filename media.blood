@@ -1,0 +1,1857 @@
+namespace bloodfetch
+
+/// Kitty Unicode placeholder base codepoint (`U+10EEEE`).
+priv const KITTY_PLACEHOLDER_BYTES: [u8; 4] = [0xF4, 0x8E, 0xBB, 0xAE]
+
+/// Kitty row/column combining diacritics (297 exact entries from Kitty spec).
+priv const KITTY_DIACRITICS: [u32; 297] = [
+    0x0305, 0x030D, 0x030E, 0x0310, 0x0312, 0x033D, 0x033E, 0x033F, 0x0346, 0x034A, 0x034B, 0x034C,
+    0x0350, 0x0351, 0x0352, 0x0357, 0x035B, 0x0363, 0x0364, 0x0365, 0x0366, 0x0367, 0x0368, 0x0369,
+    0x036A, 0x036B, 0x036C, 0x036D, 0x036E, 0x036F, 0x0483, 0x0484, 0x0485, 0x0486, 0x0487, 0x0592,
+    0x0593, 0x0594, 0x0595, 0x0597, 0x0598, 0x0599, 0x059C, 0x059D, 0x059E, 0x059F, 0x05A0, 0x05A1,
+    0x05A8, 0x05A9, 0x05AB, 0x05AC, 0x05AF, 0x05C4, 0x0610, 0x0611, 0x0612, 0x0613, 0x0614, 0x0615,
+    0x0616, 0x0617, 0x0657, 0x0658, 0x0659, 0x065A, 0x065B, 0x065D, 0x065E, 0x06D6, 0x06D7, 0x06D8,
+    0x06D9, 0x06DA, 0x06DB, 0x06DC, 0x06DF, 0x06E0, 0x06E1, 0x06E2, 0x06E4, 0x06E7, 0x06E8, 0x06EB,
+    0x06EC, 0x0730, 0x0732, 0x0733, 0x0735, 0x0736, 0x073A, 0x073D, 0x073F, 0x0740, 0x0741, 0x0743,
+    0x0745, 0x0747, 0x0749, 0x074A, 0x07EB, 0x07EC, 0x07ED, 0x07EE, 0x07EF, 0x07F0, 0x07F1, 0x07F3,
+    0x0816, 0x0817, 0x0818, 0x0819, 0x081B, 0x081C, 0x081D, 0x081E, 0x081F, 0x0820, 0x0821, 0x0822,
+    0x0823, 0x0825, 0x0826, 0x0827, 0x0829, 0x082A, 0x082B, 0x082C, 0x082D, 0x0951, 0x0953, 0x0954,
+    0x0F82, 0x0F83, 0x0F86, 0x0F87, 0x135D, 0x135E, 0x135F, 0x17DD, 0x193A, 0x1A17, 0x1A75, 0x1A76,
+    0x1A77, 0x1A78, 0x1A79, 0x1A7A, 0x1A7B, 0x1A7C, 0x1B6B, 0x1B6D, 0x1B6E, 0x1B6F, 0x1B70, 0x1B71,
+    0x1B72, 0x1B73, 0x1CD0, 0x1CD1, 0x1CD2, 0x1CDA, 0x1CDB, 0x1CE0, 0x1DC0, 0x1DC1, 0x1DC3, 0x1DC4,
+    0x1DC5, 0x1DC6, 0x1DC7, 0x1DC8, 0x1DC9, 0x1DCB, 0x1DCC, 0x1DD1, 0x1DD2, 0x1DD3, 0x1DD4, 0x1DD5,
+    0x1DD6, 0x1DD7, 0x1DD8, 0x1DD9, 0x1DDA, 0x1DDB, 0x1DDC, 0x1DDD, 0x1DDE, 0x1DDF, 0x1DE0, 0x1DE1,
+    0x1DE2, 0x1DE3, 0x1DE4, 0x1DE5, 0x1DE6, 0x1DFE, 0x20D0, 0x20D1, 0x20D4, 0x20D5, 0x20D6, 0x20D7,
+    0x20DB, 0x20DC, 0x20E1, 0x20E7, 0x20E9, 0x20F0, 0x2CEF, 0x2CF0, 0x2CF1, 0x2DE0, 0x2DE1, 0x2DE2,
+    0x2DE3, 0x2DE4, 0x2DE5, 0x2DE6, 0x2DE7, 0x2DE8, 0x2DE9, 0x2DEA, 0x2DEB, 0x2DEC, 0x2DED, 0x2DEE,
+    0x2DEF, 0x2DF0, 0x2DF1, 0x2DF2, 0x2DF3, 0x2DF4, 0x2DF5, 0x2DF6, 0x2DF7, 0x2DF8, 0x2DF9, 0x2DFA,
+    0x2DFB, 0x2DFC, 0x2DFD, 0x2DFE, 0x2DFF, 0xA66F, 0xA67C, 0xA67D, 0xA6F0, 0xA6F1, 0xA8E0, 0xA8E1,
+    0xA8E2, 0xA8E3, 0xA8E4, 0xA8E5, 0xA8E6, 0xA8E7, 0xA8E8, 0xA8E9, 0xA8EA, 0xA8EB, 0xA8EC, 0xA8ED,
+    0xA8EE, 0xA8EF, 0xA8F0, 0xA8F1, 0xAAB0, 0xAAB2, 0xAAB3, 0xAAB7, 0xAAB8, 0xAABE, 0xAABF, 0xAAC1,
+    0xFE20, 0xFE21, 0xFE22, 0xFE23, 0xFE24, 0xFE25, 0xFE26, 0x10A0F, 0x10A38, 0x1D185, 0x1D186, 0x1D187,
+    0x1D188, 0x1D189, 0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244,
+]
+
+/// Protocol selection result.
+@derive(Copy, Eq)
+priv enum ImgProto {
+    KittyPlaceholder
+    KittyDirect
+    Sixel
+    Iterm
+    Octant
+    Sextant
+    Braille
+    Halfblock
+    AsciiImg
+}
+
+priv fn cell_size_px_with_ratio(font_ratio: f64, is_tty: bool) -> (u64, u64) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let out: [u64; 2] = [0, 0]
+    let (cw, ch): (u64, u64) = if SysInfoFfi.cell_size(mut out) == 0 && out[0] > 0 && out[1] > 0 {
+        (out[0], out[1])
+    } else {
+        let tc = get_term_caps(is_tty, false)
+        if tc.cell_w > 0 && tc.cell_h > 0 {
+            (tc.cell_w, tc.cell_h)
+        } else {
+            (10, 20)
+        }
+    }
+    if font_ratio > 0.05 && font_ratio < 4.0 {
+        let adj_w = std.num.max((ch.to_f64() * font_ratio + 0.5).to_u64(), 1)
+        (adj_w, ch)
+    } else {
+        (cw, ch)
+    }
+}
+
+priv fn term_disabled_colors() -> bool needs { std.sys.Env } {
+    if env_opt("NO_COLOR").is_some() { return true }
+    env_opt("TERM") is .Some(t) && t == "dumb"
+}
+
+@derive(Copy, Eq)
+priv enum MuxKind {
+    None
+    Tmux
+    Screen
+    Zellij
+}
+
+priv fn detect_mux_env() -> MuxKind needs { std.sys.Env } {
+    if env_opt("ZELLIJ").is_some() || env_opt("ZELLIJ_SESSION_NAME").is_some() {
+        return .Zellij
+    }
+    if env_opt("TMUX").is_some() { return .Tmux }
+    if env_opt("STY").is_some() { return .Screen }
+    if env_opt("TERM") is .Some(t) {
+        if t.starts_with("tmux") { return .Tmux }
+        if t.starts_with("screen") { return .Screen }
+    }
+    .None
+}
+
+priv fn mux_name(m: MuxKind) -> str {
+    match m {
+        .None => "none"
+        .Tmux => "tmux"
+        .Screen => "screen"
+        .Zellij => "zellij"
+    }
+}
+
+priv fn is_mosh_env() -> bool needs { std.sys.Env } {
+    if env_opt("MOSH_CONNECTION").is_some() { return true }
+    std.text.ascii_lower_str(env_opt("TERM") ?? "").contains("mosh")
+}
+
+priv fn wrap_mux(seq: str, mux: MuxKind) -> str {
+    let prefix = match mux {
+        .None | .Zellij => return seq.clone()
+        .Tmux => "\x1bPtmux;"
+        .Screen => "\x1bP"
+    }
+    let bytes: [u8] = seq
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(bytes.len() + 32)
+    out.push_str(prefix)
+    for b in bytes {
+        if b == 0x1b {
+            out.push_byte(0x1b)
+            out.push_byte(0x1b)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_str("\x1b\\")
+    out.to_str() ?? seq.clone()
+}
+
+priv fn resolve_symbol_fallback(symbols: str, octant_ready: bool) -> ImgProto {
+    match std.text.ascii_lower_str(symbols.trim()) {
+        "octant" | "octants" => .Octant
+        "sextant" | "sextants" => .Sextant
+        "braille" => .Braille
+        "ascii" => .AsciiImg
+        "half" | "halfblock" | "blocks" => .Halfblock
+        _ => if octant_ready { .Halfblock } else { .Halfblock }
+    }
+}
+
+priv fn detect_img_proto_full(requested: str, symbols: str, is_tty: bool, allow_probe: bool) -> ImgProto needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let req = std.text.ascii_lower_str(requested.trim())
+    if req == "halfblock" || req == "ansi" || req == "blocks" { return .Halfblock }
+    if req == "octant" || req == "octants" { return .Octant }
+    if req == "sextant" || req == "sextants" { return .Sextant }
+    if req == "braille" { return .Braille }
+    if req == "ascii" || req == "ascii-img" { return .AsciiImg }
+    if req == "sixel" { return .Sixel }
+    if req == "iterm" || req == "iterm2" { return .Iterm }
+    if req == "kitty" {
+        return if supports_kitty_placeholders_env() { .KittyPlaceholder } else { .KittyDirect }
+    }
+    if req == "kitty-direct" { return .KittyDirect }
+
+    if !is_tty || term_disabled_colors() || is_mosh_env() {
+        return resolve_symbol_fallback(symbols, false)
+    }
+    let tc = get_term_caps(is_tty, allow_probe)
+    if supports_kitty_placeholders_env() {
+        .KittyPlaceholder
+    } else if supports_kitty_env() || tc.kitty_ok {
+        .KittyDirect
+    } else if supports_sixel_env() || tc.sixel_da1 {
+        .Sixel
+    } else if supports_iterm_env() {
+        .Iterm
+    } else {
+        resolve_symbol_fallback(symbols, tc.octant_ready)
+    }
+}
+
+priv fn detect_img_proto(requested: str, is_tty: bool) -> ImgProto needs { std.sys.Env } {
+    let req = std.text.ascii_lower_str(requested.trim())
+    if req == "halfblock" || req == "ansi" || req == "blocks" { return .Halfblock }
+    if req == "octant" || req == "octants" { return .Octant }
+    if req == "sextant" || req == "sextants" { return .Sextant }
+    if req == "braille" { return .Braille }
+    if req == "ascii" || req == "ascii-img" { return .AsciiImg }
+    if req == "sixel" { return .Sixel }
+    if req == "iterm" || req == "iterm2" { return .Iterm }
+    if req == "kitty" {
+        return if supports_kitty_placeholders_env() { .KittyPlaceholder } else { .KittyDirect }
+    }
+    if req == "kitty-direct" { return .KittyDirect }
+
+    if !is_tty || term_disabled_colors() || is_mosh_env() { return .Halfblock }
+    if supports_kitty_placeholders_env() {
+        .KittyPlaceholder
+    } else if supports_kitty_env() {
+        .KittyDirect
+    } else if supports_sixel_env() {
+        .Sixel
+    } else if supports_iterm_env() {
+        .Iterm
+    } else {
+        .Halfblock
+    }
+}
+
+priv fn supports_kitty_placeholders_env() -> bool needs { std.sys.Env } {
+    if env_opt("KITTY_WINDOW_ID").is_some()
+        || env_opt("KITTY_PID").is_some()
+        || env_opt("GHOSTTY_RESOURCES_DIR").is_some() {
+        return true
+    }
+    let term = std.text.ascii_lower_str(env_opt("TERM") ?? "")
+    if term.contains("kitty") || term.contains("ghostty") { return true }
+    if std.text.ascii_lower_str(env_opt("TERM_PROGRAM") ?? "").contains("ghostty") { return true }
+    let in_zellij = env_opt("ZELLIJ").is_some() || env_opt("ZELLIJ_SESSION_NAME").is_some()
+    in_zellij
+        && env_opt("ALACRITTY_SOCKET").is_none()
+        && env_opt("ALACRITTY_WINDOW_ID").is_none()
+        && !term.contains("alacritty")
+}
+
+priv fn supports_kitty_env() -> bool needs { std.sys.Env } {
+    if supports_kitty_placeholders_env()
+        || env_opt("WEZTERM_PANE").is_some()
+        || env_opt("RIO_VERSION").is_some() {
+        return true
+    }
+    let prog = std.text.ascii_lower_str(env_opt("TERM_PROGRAM") ?? "")
+    prog.contains("wezterm") || prog.contains("rio")
+}
+
+priv fn supports_sixel_env() -> bool needs { std.sys.Env } {
+    if env_opt("SIXEL_SUPPORT").is_some()
+        || env_opt("FOOT_SERVER_PATH").is_some()
+        || env_opt("CONTOUR_VERSION").is_some() {
+        return true
+    }
+    let term = std.text.ascii_lower_str(env_opt("TERM") ?? "")
+    if term.contains("foot") || term.contains("mlterm") || term.contains("yaft") || term.contains("sixel") {
+        return true
+    }
+    let prog = std.text.ascii_lower_str(env_opt("TERM_PROGRAM") ?? "")
+    prog.contains("foot") || prog.contains("wezterm") || prog.contains("contour") || prog.contains("mlterm")
+}
+
+priv fn supports_iterm_env() -> bool needs { std.sys.Env } {
+    if (env_opt("LC_TERMINAL") ?? "") == "iTerm2" { return true }
+    std.text.ascii_lower_str(env_opt("TERM_PROGRAM") ?? "").contains("iterm")
+}
+
+/// Generates a non-zero 24-bit Kitty image id to avoid collisions across runs.
+priv fn next_kitty_image_id() -> u64 needs { SysInfoFfi } {
+    let raw = (std.perf.now_ns() ^ (SysInfoFfi.unix_secs() << 8)) & 0x00FF_FFFF
+    if raw == 0 { 1 } else { raw }
+}
+
+/// Fits `(orig_w, orig_h)` into `(target_cols, max_rows)` cells preserving aspect ratio.
+priv fn fit_cells(orig_w: u64, orig_h: u64, target_cols: u64, max_rows: u64, cell_w: u64, cell_h: u64) -> (u64, u64) {
+    if orig_w == 0 || orig_h == 0 || target_cols == 0 { return (1, 1) }
+    let ratio = orig_w.to_f64() / orig_h.to_f64()
+    let cell_aspect = cell_w.to_f64() / cell_h.to_f64()
+    let cols = target_cols
+    let rows_f = cols.to_f64() * cell_aspect / ratio
+    let rows = if rows_f < 1.0 { 1 } else { (rows_f + 0.5).to_u64() }
+    if max_rows > 0 && rows > max_rows {
+        let clamped_rows = max_rows
+        let cols_f = clamped_rows.to_f64() * ratio / cell_aspect
+        let clamped_cols = if cols_f < 1.0 { 1 } else { (cols_f + 0.5).to_u64() }
+        (std.num.min(clamped_cols, target_cols), clamped_rows)
+    } else {
+        (cols, rows)
+    }
+}
+
+priv fn compress_b64_rgba(rgba: [u8]) -> (bool, str) {
+    let comp = std.compress.deflate.deflate_zlib(rgba)
+    let use_z = comp.len() < rgba.len()
+    let payload: str = if use_z {
+        std.enc.base64_str(comp.view_of(), .Standard)
+    } else {
+        std.enc.base64_str(rgba, .Standard)
+    }
+    (use_z, payload)
+}
+
+priv fn push_utf8_scalar(mut buf: std.bytes.Bytes, cp: u32) {
+    if cp < 0x80 {
+        buf.push_byte(cp.to_u8())
+    } else if cp < 0x800 {
+        buf.push_byte((0xC0 | (cp >> 6)).to_u8())
+        buf.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else if cp < 0x10000 {
+        buf.push_byte((0xE0 | (cp >> 12)).to_u8())
+        buf.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        buf.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    } else {
+        buf.push_byte((0xF0 | (cp >> 18)).to_u8())
+        buf.push_byte((0x80 | ((cp >> 12) & 0x3F)).to_u8())
+        buf.push_byte((0x80 | ((cp >> 6) & 0x3F)).to_u8())
+        buf.push_byte((0x80 | (cp & 0x3F)).to_u8())
+    }
+}
+
+priv fn build_kitty_placeholders(image_id: u64, cols: u64, rows: u64) -> Vec<str> {
+    let c = std.num.min(cols, 297)
+    let r = std.num.min(rows, 297)
+    let cr = (image_id >> 16) & 0xFF
+    let cg = (image_id >> 8) & 0xFF
+    let cb = image_id & 0xFF
+    let out: Vec<str> = []
+    for ri in 0..r {
+        let line: std.bytes.Bytes = std.bytes.Bytes.with_capacity(c * 9 + 24)
+        line.push_str("\x1b[38;2;${cr};${cg};${cb}m")
+        let row_d = KITTY_DIACRITICS[ri]
+        for ci in 0..c {
+            line.push_bytes(KITTY_PLACEHOLDER_BYTES)
+            push_utf8_scalar(mut line, row_d)
+            push_utf8_scalar(mut line, KITTY_DIACRITICS[ci])
+        }
+        line.push_str("\x1b[39m")
+        out.push(line.to_str() ?? "")
+    }
+    out
+}
+
+priv fn kitty_delete_seq(image_id: u64, mux: MuxKind) -> str {
+    wrap_mux("\x1b_Ga=d,d=i,i=${image_id},q=2\x1b\\", mux)
+}
+
+priv fn kitty_delete_all_seq(mux: MuxKind) -> str {
+    wrap_mux("\x1b_Ga=d,d=a,q=2\x1b\\", mux)
+}
+
+priv fn copy_slice_vec(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(s.len())
+    for b in s { out.push(b) }
+    out
+}
+
+priv fn find_dirty_rect(prev: [u8], cur: [u8], w: u64, h: u64) -> Option<(u64, u64, u64, u64)> {
+    if w == 0 || h == 0 || prev.len() < w * h * 4 || cur.len() < w * h * 4 {
+        return .None
+    }
+    let min_x = w
+    let min_y = h
+    let max_x: u64 = 0
+    let max_y: u64 = 0
+    let dirty = false
+    for y in 0..h {
+        let row = y * w * 4
+        for x in 0..w {
+            let off = row + x * 4
+            if prev[off] != cur[off]
+                || prev[off + 1] != cur[off + 1]
+                || prev[off + 2] != cur[off + 2]
+                || prev[off + 3] != cur[off + 3] {
+                if !dirty {
+                    dirty = true
+                    min_x = x
+                    max_x = x
+                    min_y = y
+                    max_y = y
+                } else {
+                    if x < min_x { min_x = x }
+                    if x > max_x { max_x = x }
+                    if y < min_y { min_y = y }
+                    if y > max_y { max_y = y }
+                }
+            }
+        }
+    }
+    if !dirty { return .None }
+    .Some((min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
+}
+
+priv fn crop_rgba_rect(src: [u8], sw: u64, x0: u64, y0: u64, rw: u64, rh: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(rw * rh * 4)
+    for dy in 0..rh {
+        let row_start = ((y0 + dy) * sw + x0) * 4
+        for bi in 0..(rw * 4) {
+            out.push(src[row_start + bi])
+        }
+    }
+    out
+}
+
+/// Emits Kitty transmit (file `t=f`, shm `t=s`, temp `t=t`, or zlib inline `t=d`),
+/// animation delta rects (`a=f,x,y,s,v,X=1`), and GIF/WebP loop count (`v=`).
+priv fn build_kitty_sequences(
+    frames: Vec<(Vec<u8>, u64)>,
+    px_w: u64,
+    px_h: u64,
+    cols: u64,
+    rows: u64,
+    image_id: u64,
+    use_virtual: bool,
+    mux: MuxKind,
+    loop_count: u64,
+    transport: str,
+    src_path: str,
+) -> Vec<str> {
+    let chunk_sz: u64 = 4096
+    let seqs: Vec<str> = []
+    let u_flag = if use_virtual { ",U=1" } else { "" }
+    let c_flag = if use_virtual { "" } else { ",C=1" }
+    let is_anim = frames.len() > 1
+
+    if !is_anim && transport == "file" && !src_path.is_empty() && mux is .None {
+        let pb: [u8] = src_path
+        let b64_p = std.enc.base64_str(pb, .Standard)
+        seqs.push("\x1b_Ga=T${u_flag}${c_flag},c=${cols},r=${rows},q=2,i=${image_id},f=100,t=f;${b64_p}\x1b\\")
+        return seqs
+    }
+
+    for fi in 0..frames.len() {
+        let .Some(pair) = frames.get_view(fi) else { continue }
+        let use_delta = false
+        let dx: u64 = 0
+        let dy: u64 = 0
+        let dw = px_w
+        let dh = px_h
+        let frame_bytes: Vec<u8> = if fi > 0 {
+            match frames.get_view(fi - 1) {
+                .Some(prev_pair) => match find_dirty_rect(prev_pair.0.view_of(), pair.0.view_of(), px_w, px_h) {
+                    .Some((rx, ry, rw, rh)) if rw * rh * 10 < px_w * px_h * 7 => {
+                        use_delta = true
+                        dx = rx
+                        dy = ry
+                        dw = rw
+                        dh = rh
+                        crop_rgba_rect(pair.0.view_of(), px_w, rx, ry, rw, rh)
+                    }
+                    _ => copy_slice_vec(pair.0.view_of())
+                }
+                .None => copy_slice_vec(pair.0.view_of())
+            }
+        } else {
+            copy_slice_vec(pair.0.view_of())
+        }
+        let (use_z, b64) = compress_b64_rgba(frame_bytes.view_of())
+        let z_flag = if use_z { ",o=z" } else { "" }
+        let b64_len = b64.len()
+        loop (off: u64 = 0) {
+            if off >= b64_len { break () }
+            let end = std.num.min(off + chunk_sz, b64_len)
+            let m: u64 = if end < b64_len { 1 } else { 0 }
+            let chunk: view str = b64[off..end]
+            let seq = if off == 0 {
+                if fi == 0 {
+                    "\x1b_Ga=T${u_flag}${c_flag},c=${cols},r=${rows},q=2,i=${image_id},f=32${z_flag},s=${px_w},v=${px_h},m=${m};${chunk}\x1b\\"
+                } else if use_delta {
+                    "\x1b_Ga=f,q=2,i=${image_id},x=${dx},y=${dy},s=${dw},v=${dh},X=1,f=32${z_flag},m=${m};${chunk}\x1b\\"
+                } else {
+                    "\x1b_Ga=f,q=2,i=${image_id},f=32${z_flag},s=${px_w},v=${px_h},m=${m};${chunk}\x1b\\"
+                }
+            } else {
+                "\x1b_Gm=${m},q=2;${chunk}\x1b\\"
+            }
+            seqs.push(wrap_mux(seq, mux))
+            continue(end)
+        }
+        if is_anim {
+            let delay = std.num.max(pair.1, 20)
+            seqs.push(wrap_mux("\x1b_Ga=a,q=2,i=${image_id},r=${fi + 1},z=${delay}\x1b\\", mux))
+        }
+    }
+    if is_anim {
+        let v_loop: u64 = if loop_count == 0 { 1 } else { loop_count + 1 }
+        seqs.push(wrap_mux("\x1b_Ga=a,q=2,i=${image_id},s=3,v=${v_loop}\x1b\\", mux))
+    }
+    seqs
+}
+
+/// Squared Euclidean RGB distance for perceptual palette deduplication.
+priv fn rgb_dist_sq(a: (u8, u8, u8), b: (u8, u8, u8)) -> u64 {
+    let dr = if a.0 >= b.0 { (a.0 - b.0).to_u64() } else { (b.0 - a.0).to_u64() }
+    let dg = if a.1 >= b.1 { (a.1 - b.1).to_u64() } else { (b.1 - a.1).to_u64() }
+    let db = if a.2 >= b.2 { (a.2 - b.2).to_u64() } else { (b.2 - a.2).to_u64() }
+    dr * dr + dg * dg + db * db
+}
+
+/// Extracts up to 8 distinct, saturation-weighted dominant RGB colors from an RGBA8 buffer.
+priv fn extract_image_palette(rgba: [u8]) -> Vec<(u8, u8, u8)> {
+    let px_count = rgba.len() / 4
+    if px_count == 0 { return [] }
+    let stride = if px_count > 8192 { px_count / 8192 } else { 1 }
+    let r_sum: Vec<u64> = Vec.filled<u64>(64, 0)
+    let g_sum: Vec<u64> = Vec.filled<u64>(64, 0)
+    let b_sum: Vec<u64> = Vec.filled<u64>(64, 0)
+    let cnt: Vec<u64> = Vec.filled<u64>(64, 0)
+    let score: Vec<u64> = Vec.filled<u64>(64, 0)
+    let kept: u64 = 0
+
+    loop (i: u64 = 0) {
+        if i >= px_count { break () }
+        let off = i * 4
+        let a = rgba[off + 3].to_u64()
+        if a >= 128 {
+            let r = rgba[off].to_u64()
+            let g = rgba[off + 1].to_u64()
+            let b = rgba[off + 2].to_u64()
+            let maxc = std.num.max(r, std.num.max(g, b))
+            let minc = std.num.min(r, std.num.min(g, b))
+            if maxc >= 28 && minc <= 232 {
+                let sat = maxc - minc
+                let w: u64 = if sat >= 20 { sat + 16 } else { 1 }
+                let bi = (r / 64) * 16 + (g / 64) * 4 + (b / 64)
+                r_sum[bi] += r
+                g_sum[bi] += g
+                b_sum[bi] += b
+                cnt[bi] += 1
+                score[bi] += w
+                kept += 1
+            }
+        }
+        continue(i + stride)
+    }
+
+    // Fallback for nearly monochrome/pure-dark/pure-white images.
+    if kept == 0 {
+        loop (i: u64 = 0) {
+            if i >= px_count { break () }
+            let off = i * 4
+            if rgba[off + 3].to_u64() >= 128 {
+                let r = rgba[off].to_u64()
+                let g = rgba[off + 1].to_u64()
+                let b = rgba[off + 2].to_u64()
+                let bi = (r / 64) * 16 + (g / 64) * 4 + (b / 64)
+                r_sum[bi] += r
+                g_sum[bi] += g
+                b_sum[bi] += b
+                cnt[bi] += 1
+                score[bi] += 1
+            }
+            continue(i + stride)
+        }
+    }
+
+    let cands: Vec<((u8, u8, u8), u64)> = []
+    for bi in 0..64 {
+        let c = cnt[bi]
+        if c > 0 {
+            let col = ((r_sum[bi] / c).to_u8(), (g_sum[bi] / c).to_u8(), (b_sum[bi] / c).to_u8())
+            cands.push((col, score[bi]))
+        }
+    }
+    if cands.is_empty() { return [] }
+    cands.sort_by { a, b =>
+        if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { .Equal }
+    }
+
+    let out: Vec<(u8, u8, u8)> = []
+    for cand in cands {
+        if out.len() >= 8 { break }
+        let too_close = for picked in out {
+            if rgb_dist_sq(cand.0, picked) < 1764 { break true }
+        } else {
+            false
+        }
+        if !too_close {
+            out.push(cand.0)
+        }
+    }
+    if out.len() < 3 {
+        for cand in cands {
+            if out.len() >= 3 { break }
+            if !out.contains(cand.0) {
+                out.push(cand.0)
+            }
+        }
+    }
+    out
+}
+
+/// Renders RGBA8 pixels as TrueColor ANSI half-blocks (`▀`) with SGR deduplication.
+priv fn render_halfblock_rgba(rgba: [u8], w: u64, h: u64) -> Vec<str> {
+    let lines: Vec<str> = []
+    loop (y: u64 = 0) {
+        if y >= h { break () }
+        let line: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 12)
+        let fg_set = false
+        let bg_set = false
+        let lfr: u8 = 0
+        let lfg: u8 = 0
+        let lfb: u8 = 0
+        let lbr: u8 = 0
+        let lbg: u8 = 0
+        let lbb: u8 = 0
+        for x in 0..w {
+            let t_off = (y * w + x) * 4
+            let tr = rgba[t_off]
+            let tg = rgba[t_off + 1]
+            let tb = rgba[t_off + 2]
+            let ta = rgba[t_off + 3]
+            let has_bot = y + 1 < h
+            let br: u8 = if has_bot { rgba[((y + 1) * w + x) * 4] } else { 0 }
+            let bg: u8 = if has_bot { rgba[((y + 1) * w + x) * 4 + 1] } else { 0 }
+            let bb: u8 = if has_bot { rgba[((y + 1) * w + x) * 4 + 2] } else { 0 }
+            let ba: u8 = if has_bot { rgba[((y + 1) * w + x) * 4 + 3] } else { 0 }
+
+            let top_on = ta >= 64
+            let bot_on = ba >= 64
+            if !top_on && !bot_on {
+                if fg_set || bg_set {
+                    line.push_str(ANSI_RESET)
+                    fg_set = false
+                    bg_set = false
+                }
+                line.push_byte(' ')
+            } else if top_on && !bot_on {
+                if bg_set {
+                    line.push_str("\x1b[49m")
+                    bg_set = false
+                }
+                if !fg_set || tr != lfr || tg != lfg || tb != lfb {
+                    line.push_str("\x1b[38;2;${tr};${tg};${tb}m")
+                    fg_set = true
+                    lfr = tr
+                    lfg = tg
+                    lfb = tb
+                }
+                line.push_str("▀")
+            } else if !top_on && bot_on {
+                if bg_set {
+                    line.push_str("\x1b[49m")
+                    bg_set = false
+                }
+                if !fg_set || br != lfr || bg != lfg || bb != lfb {
+                    line.push_str("\x1b[38;2;${br};${bg};${bb}m")
+                    fg_set = true
+                    lfr = br
+                    lfg = bg
+                    lfb = bb
+                }
+                line.push_str("▄")
+            } else {
+                if !fg_set || tr != lfr || tg != lfg || tb != lfb {
+                    line.push_str("\x1b[38;2;${tr};${tg};${tb}m")
+                    fg_set = true
+                    lfr = tr
+                    lfg = tg
+                    lfb = tb
+                }
+                if !bg_set || br != lbr || bg != lbg || bb != lbb {
+                    line.push_str("\x1b[48;2;${br};${bg};${bb}m")
+                    bg_set = true
+                    lbr = br
+                    lbg = bg
+                    lbb = bb
+                }
+                line.push_str("▀")
+            }
+        }
+        if fg_set || bg_set { line.push_str(ANSI_RESET) }
+        lines.push(line.to_str() ?? "")
+        continue(y + 2)
+    }
+    lines
+}
+
+/// Renders RGBA8 pixels as TrueColor Unicode Braille (`2x4` sub-pixels) with SGR dedup.
+priv fn render_braille_rgba(rgba: [u8], w: u64, h: u64) -> Vec<str> {
+    let dys: [u64; 8] = [0, 1, 2, 0, 1, 2, 3, 3]
+    let dxs: [u64; 8] = [0, 0, 0, 1, 1, 1, 0, 1]
+    let bits: [u32; 8] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80]
+
+    let visible_px: u64 = 0
+    let transparent_px: u64 = 0
+    let total_lum: u64 = 0
+    let total_px = w * h
+    for i in 0..total_px {
+        let off = i * 4
+        if rgba[off + 3] < 30 {
+            transparent_px += 1
+        } else {
+            visible_px += 1
+            total_lum += (rgba[off].to_u64() * 299 + rgba[off + 1].to_u64() * 587 + rgba[off + 2].to_u64() * 114) / 1000
+        }
+    }
+    let avg_img_lum = if visible_px > 0 { total_lum / visible_px } else { 0 }
+    let is_silhouette = transparent_px * 20 >= total_px && avg_img_lum < 24
+
+    let lines: Vec<str> = []
+    loop (by: u64 = 0) {
+        if by >= h { break () }
+        let line: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 8)
+        let fg_set = false
+        let lfr: u64 = 0
+        let lfg: u64 = 0
+        let lfb: u64 = 0
+        loop (bx: u64 = 0) {
+            if bx >= w { break () }
+            let sum_lum: u64 = 0
+            let min_lum: u64 = 255
+            let max_lum: u64 = 0
+            let vis_cnt: u64 = 0
+            for k in 0..8 {
+                let py = by + dys[k]
+                let px = bx + dxs[k]
+                if py < h && px < w {
+                    let off = (py * w + px) * 4
+                    if rgba[off + 3] >= 30 {
+                        let lum = (rgba[off].to_u64() * 299 + rgba[off + 1].to_u64() * 587 + rgba[off + 2].to_u64() * 114) / 1000
+                        sum_lum += lum
+                        vis_cnt += 1
+                        if lum < min_lum { min_lum = lum }
+                        if lum > max_lum { max_lum = lum }
+                    }
+                }
+            }
+            if vis_cnt == 0 {
+                line.push_byte(' ')
+                continue(bx + 2)
+            }
+            let thresh = if max_lum - min_lum < 16 {
+                if avg_img_lum > 12 { avg_img_lum - 8 } else { 4 }
+            } else {
+                std.num.max(sum_lum / vis_cnt, 25)
+            }
+            let mask: u32 = 0
+            let sr: u64 = 0
+            let sg: u64 = 0
+            let sb: u64 = 0
+            let cnt: u64 = 0
+            for k in 0..8 {
+                let py = by + dys[k]
+                let px = bx + dxs[k]
+                if py < h && px < w {
+                    let off = (py * w + px) * 4
+                    let a = rgba[off + 3].to_u64()
+                    if a < 30 { continue }
+                    let r = rgba[off].to_u64()
+                    let g = rgba[off + 1].to_u64()
+                    let b = rgba[off + 2].to_u64()
+                    let on = if is_silhouette {
+                        true
+                    } else {
+                        (r * 299 + g * 587 + b * 114) / 1000 >= thresh
+                    }
+                    if on {
+                        mask = mask | bits[k]
+                        sr += r
+                        sg += g
+                        sb += b
+                        cnt += 1
+                    }
+                }
+            }
+            if cnt == 0 || mask == 0 {
+                line.push_byte(' ')
+            } else {
+                let fr = sr / cnt
+                let fg = sg / cnt
+                let fb = sb / cnt
+                if !fg_set || fr != lfr || fg != lfg || fb != lfb {
+                    line.push_str("\x1b[38;2;${fr};${fg};${fb}m")
+                    fg_set = true
+                    lfr = fr
+                    lfg = fg
+                    lfb = fb
+                }
+                push_utf8_scalar(mut line, 0x2800 + mask)
+            }
+            continue(bx + 2)
+        }
+        if fg_set { line.push_str(ANSI_RESET) }
+        lines.push(line.to_str() ?? "")
+        continue(by + 4)
+    }
+    lines
+}
+
+/// Exact Unicode 16.0 Block Octant (2x4) lookup table (230 U+1CD00..U+1CDE5 + 26 legacy fallbacks).
+priv const OCTANT_CP: [u32; 256] = [
+    0x00020, 0x1CEA8, 0x1CEAB, 0x1FB82, 0x1CD00, 0x02598, 0x1CD01, 0x1CD02, 0x1CD03, 0x1CD04, 0x0259D, 0x1CD05, 0x1CD06, 0x1CD07, 0x1CD08, 0x02580,
+    0x1CD09, 0x1CD0A, 0x1CD0B, 0x1CD0C, 0x1FBE6, 0x1CD0D, 0x1CD0E, 0x1CD0F, 0x1CD10, 0x1CD11, 0x1CD12, 0x1CD13, 0x1CD14, 0x1CD15, 0x1CD16, 0x1CD17,
+    0x1CD18, 0x1CD19, 0x1CD1A, 0x1CD1B, 0x1CD1C, 0x1CD1D, 0x1CD1E, 0x1CD1F, 0x1FBE7, 0x1CD20, 0x1CD21, 0x1CD22, 0x1CD23, 0x1CD24, 0x1CD25, 0x1CD26,
+    0x1CD27, 0x1CD28, 0x1CD29, 0x1CD2A, 0x1CD2B, 0x1CD2C, 0x1CD2D, 0x1CD2E, 0x1CD2F, 0x1CD30, 0x1CD31, 0x1CD32, 0x1CD33, 0x1CD34, 0x1CD35, 0x1FB85,
+    0x1CEA3, 0x1CD36, 0x1CD37, 0x1CD38, 0x1CD39, 0x1CD3A, 0x1CD3B, 0x1CD3C, 0x1CD3D, 0x1CD3E, 0x1CD3F, 0x1CD40, 0x1CD41, 0x1CD42, 0x1CD43, 0x1CD44,
+    0x02596, 0x1CD45, 0x1CD46, 0x1CD47, 0x1CD48, 0x0258C, 0x1CD49, 0x1CD4A, 0x1CD4B, 0x1CD4C, 0x0259A, 0x1CD4D, 0x1CD4E, 0x1CD4F, 0x1CD50, 0x0259B,
+    0x1CD51, 0x1CD52, 0x1CD53, 0x1CD54, 0x1CD55, 0x1CD56, 0x1CD57, 0x1CD58, 0x1CD59, 0x1CD5A, 0x1CD5B, 0x1CD5C, 0x1CD5D, 0x1CD5E, 0x1CD5F, 0x1CD60,
+    0x1CD61, 0x1CD62, 0x1CD63, 0x1CD64, 0x1CD65, 0x1CD66, 0x1CD67, 0x1CD68, 0x1CD69, 0x1CD6A, 0x1CD6B, 0x1CD6C, 0x1CD6D, 0x1CD6E, 0x1CD6F, 0x1CD70,
+    0x1CEA0, 0x1CD71, 0x1CD72, 0x1CD73, 0x1CD74, 0x1CD75, 0x1CD76, 0x1CD77, 0x1CD78, 0x1CD79, 0x1CD7A, 0x1CD7B, 0x1CD7C, 0x1CD7D, 0x1CD7E, 0x1CD7F,
+    0x1CD80, 0x1CD81, 0x1CD82, 0x1CD83, 0x1CD84, 0x1CD85, 0x1CD86, 0x1CD87, 0x1CD88, 0x1CD89, 0x1CD8A, 0x1CD8B, 0x1CD8C, 0x1CD8D, 0x1CD8E, 0x1CD8F,
+    0x02597, 0x1CD90, 0x1CD91, 0x1CD92, 0x1CD93, 0x0259E, 0x1CD94, 0x1CD95, 0x1CD96, 0x1CD97, 0x02590, 0x1CD98, 0x1CD99, 0x1CD9A, 0x1CD9B, 0x0259C,
+    0x1CD9C, 0x1CD9D, 0x1CD9E, 0x1CD9F, 0x1CDA0, 0x1CDA1, 0x1CDA2, 0x1CDA3, 0x1CDA4, 0x1CDA5, 0x1CDA6, 0x1CDA7, 0x1CDA8, 0x1CDA9, 0x1CDAA, 0x1CDAB,
+    0x02582, 0x1CDAC, 0x1CDAD, 0x1CDAE, 0x1CDAF, 0x1CDB0, 0x1CDB1, 0x1CDB2, 0x1CDB3, 0x1CDB4, 0x1CDB5, 0x1CDB6, 0x1CDB7, 0x1CDB8, 0x1CDB9, 0x1CDBA,
+    0x1CDBB, 0x1CDBC, 0x1CDBD, 0x1CDBE, 0x1CDBF, 0x1CDC0, 0x1CDC1, 0x1CDC2, 0x1CDC3, 0x1CDC4, 0x1CDC5, 0x1CDC6, 0x1CDC7, 0x1CDC8, 0x1CDC9, 0x1CDCA,
+    0x1CDCB, 0x1CDCC, 0x1CDCD, 0x1CDCE, 0x1CDCF, 0x1CDD0, 0x1CDD1, 0x1CDD2, 0x1CDD3, 0x1CDD4, 0x1CDD5, 0x1CDD6, 0x1CDD7, 0x1CDD8, 0x1CDD9, 0x1CDDA,
+    0x02584, 0x1CDDB, 0x1CDDC, 0x1CDDD, 0x1CDDE, 0x02599, 0x1CDDF, 0x1CDE0, 0x1CDE1, 0x1CDE2, 0x0259F, 0x1CDE3, 0x02586, 0x1CDE4, 0x1CDE5, 0x02588,
+]
+
+priv fn sextant_cp(mask: u8) -> u32 {
+    let m = mask & 0x3F
+    if m == 0 { return 0x0020 }
+    if m == 21 { return 0x258C }
+    if m == 42 { return 0x2590 }
+    if m == 63 { return 0x2588 }
+    let off = if m > 42 {
+        m - 3
+    } else if m > 21 {
+        m - 2
+    } else {
+        m - 1
+    }
+    0x1FB00 + off.to_u32()
+}
+
+priv fn octant_cp(mask: u8) -> u32 {
+    OCTANT_CP[mask.to_u64()]
+}
+
+priv fn f64_cbrt(x: f64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    let g = if x < 0.008856 { x * 7.787 + 0.13793103448 } else { 0.5 + x * 0.5 }
+    loop (i: u64 = 0, cur: f64 = g) {
+        if i >= 10 || cur <= 0.0 { break cur }
+        let next = (2.0 * cur + x / (cur * cur)) / 3.0
+        continue(i + 1, next)
+    }
+}
+
+/// Converts sRGB (0..255) to perceptual `DIN99d` coordinates `(L99d, a99d, b99d)`.
+priv fn rgb_to_din99d(r: u8, g: u8, b: u8) -> (f64, f64, f64) {
+    let sr = r.to_f64() / 255.0
+    let sg = g.to_f64() / 255.0
+    let sb = b.to_f64() / 255.0
+    let lr = sr * sr
+    let lg = sg * sg
+    let lb = sb * sb
+    let x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
+    let y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
+    let z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
+    // DIN99d X' tristimulus adjustment before CIE Lab
+    let xp = 1.12 * x - 0.12 * z
+    let fx = f64_cbrt(xp / 0.95047)
+    let fy = f64_cbrt(y)
+    let fz = f64_cbrt(z / 1.08883)
+    let l_star = 116.0 * fy - 16.0
+    let a_star = 500.0 * (fx - fy)
+    let b_star = 200.0 * (fy - fz)
+    let l99 = 303.67 * std.f64.ln(1.0 + 0.0039 * l_star)
+    let eo = a_star * 0.6427876096865394 + b_star * 0.7660444431189780
+    let fo = 1.14 * (b_star * 0.6427876096865394 - a_star * 0.7660444431189780)
+    let g_val = std.f64.sqrt(eo * eo + fo * fo)
+    if g_val < 1e-9 { return (l99, 0.0, 0.0) }
+    let c99 = 22.5 * std.f64.ln(1.0 + 0.06 * g_val)
+    let scale = c99 / g_val
+    (l99, eo * scale, fo * scale)
+}
+
+priv fn din99d_dist_sq(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
+    let dl = a.0 - b.0
+    let da = a.1 - b.1
+    let db = a.2 - b.2
+    dl * dl + da * da + db * db
+}
+
+priv const BAYER4: [i64; 16] = [
+    0, 8, 2, 10,
+    12, 4, 14, 6,
+    3, 11, 1, 9,
+    15, 7, 13, 5,
+]
+
+/// Applies `none`, `ordered` (4x4 Bayer), or `diffusion` (Floyd-Steinberg) dithering to RGBA8 pixels.
+priv fn apply_dither_rgba(rgba: [u8], w: u64, h: u64, mode: str, levels: u64) -> Vec<u8> {
+    let m = std.text.ascii_lower_str(mode.trim())
+    let total = w * h * 4
+    if total == 0 || rgba.len() < total || m == "none" || m.is_empty() {
+        return copy_slice_vec(rgba)
+    }
+    let lv = std.num.max(levels, 2).to_i64()
+    if m == "ordered" || m == "bayer" {
+        let out: Vec<u8> = copy_slice_vec(rgba)
+        let amp: i64 = std.num.max(255 / (lv * 2), 4)
+        for y in 0..h {
+            for x in 0..w {
+                let off = (y * w + x) * 4
+                if out[off + 3] < 32 { continue }
+                let bias = ((BAYER4[(y % 4) * 4 + (x % 4)] - 8) * amp) / 8
+                for c in 0..3 {
+                    let v = std.num.clamp(out[off + c].to_i64() + bias, 0, 255)
+                    out[off + c] = v.to_u8()
+                }
+            }
+        }
+        return out
+    }
+    if m == "diffusion" || m == "floyd" || m == "fs" {
+        let out: Vec<u8> = copy_slice_vec(rgba)
+        let step = 255 / (lv - 1)
+        let err_r: Vec<i64> = Vec.filled<i64>(w * h, 0)
+        let err_g: Vec<i64> = Vec.filled<i64>(w * h, 0)
+        let err_b: Vec<i64> = Vec.filled<i64>(w * h, 0)
+        for y in 0..h {
+            for x in 0..w {
+                let idx = y * w + x
+                let off = idx * 4
+                if out[off + 3] < 32 { continue }
+                let old_r = std.num.clamp(out[off].to_i64() + err_r[idx], 0, 255)
+                let old_g = std.num.clamp(out[off + 1].to_i64() + err_g[idx], 0, 255)
+                let old_b = std.num.clamp(out[off + 2].to_i64() + err_b[idx], 0, 255)
+                let qr = std.num.clamp(((old_r + step / 2) / step) * step, 0, 255)
+                let qg = std.num.clamp(((old_g + step / 2) / step) * step, 0, 255)
+                let qb = std.num.clamp(((old_b + step / 2) / step) * step, 0, 255)
+                out[off] = qr.to_u8()
+                out[off + 1] = qg.to_u8()
+                out[off + 2] = qb.to_u8()
+                let dr = old_r - qr
+                let dg = old_g - qg
+                let db = old_b - qb
+                if x + 1 < w {
+                    let ni = idx + 1
+                    err_r[ni] += (dr * 7) / 16
+                    err_g[ni] += (dg * 7) / 16
+                    err_b[ni] += (db * 7) / 16
+                }
+                if y + 1 < h {
+                    if x > 0 {
+                        let ni = idx + w - 1
+                        err_r[ni] += (dr * 3) / 16
+                        err_g[ni] += (dg * 3) / 16
+                        err_b[ni] += (db * 3) / 16
+                    }
+                    let di = idx + w
+                    err_r[di] += (dr * 5) / 16
+                    err_g[di] += (dg * 5) / 16
+                    err_b[di] += (db * 5) / 16
+                    if x + 1 < w {
+                        let ni = idx + w + 1
+                        err_r[ni] += dr / 16
+                        err_g[ni] += dg / 16
+                        err_b[ni] += db / 16
+                    }
+                }
+            }
+        }
+        return out
+    }
+    copy_slice_vec(rgba)
+}
+
+/// Renders RGBA8 pixels as TrueColor Unicode Sextants (`cell_h_sub=3`, 2x3) or Octants (`cell_h_sub=4`, 2x4)
+/// using `DIN99d` 2-means fg/bg clustering and SGR deduplication.
+priv fn render_block_cell_rgba(rgba: [u8], w: u64, h: u64, cell_h_sub: u64, dither: str) -> Vec<str> {
+    let sub_h: u64 = if cell_h_sub == 3 { 3 } else { 4 }
+    let dithered = apply_dither_rgba(rgba, w, h, dither, 8)
+    let src: [u8] = dithered.view_of()
+    let lines: Vec<str> = []
+    loop (by: u64 = 0) {
+        if by >= h { break () }
+        let line: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 12)
+        let fg_set = false
+        let bg_set = false
+        let lfr: u8 = 0
+        let lfg: u8 = 0
+        let lfb: u8 = 0
+        let lbr: u8 = 0
+        let lbg: u8 = 0
+        let lbb: u8 = 0
+        loop (bx: u64 = 0) {
+            if bx >= w { break () }
+            let pr: Vec<u8> = []
+            let pg: Vec<u8> = []
+            let pb: Vec<u8> = []
+            let pmask: Vec<u8> = []
+            let plab: Vec<(f64, f64, f64)> = []
+            let has_trans = false
+            for sy in 0..sub_h {
+                for sx in 0..2 {
+                    let py = by + sy
+                    let px = bx + sx
+                    let bit: u8 = 1 << (sy * 2 + sx).to_u8()
+                    if py >= h || px >= w {
+                        has_trans = true
+                        continue
+                    }
+                    let off = (py * w + px) * 4
+                    if src[off + 3] < 64 {
+                        has_trans = true
+                    } else {
+                        let r = src[off]
+                        let g = src[off + 1]
+                        let b = src[off + 2]
+                        pr.push(r); pg.push(g); pb.push(b); pmask.push(bit)
+                        plab.push(rgb_to_din99d(r, g, b))
+                    }
+                }
+            }
+            let nvis = pr.len()
+            if nvis == 0 {
+                if fg_set || bg_set {
+                    line.push_str(ANSI_RESET)
+                    fg_set = false
+                    bg_set = false
+                }
+                line.push_byte(' ')
+                continue(bx + 2)
+            }
+            // Find two most distant visible pixels in DIN99d space as initial centroids
+            let c0 = plab[0]
+            let c1 = plab[0]
+            let best_d: f64 = -1.0
+            for i in 0..nvis {
+                for j in (i + 1)..nvis {
+                    let d = din99d_dist_sq(plab[i], plab[j])
+                    if d > best_d {
+                        best_d = d
+                        c0 = plab[i]
+                        c1 = plab[j]
+                    }
+                }
+            }
+            let mask: u8 = 0
+            let fr_s: u64 = 0
+            let fg_s: u64 = 0
+            let fb_s: u64 = 0
+            let f_cnt: u64 = 0
+            let br_s: u64 = 0
+            let bg_s: u64 = 0
+            let bb_s: u64 = 0
+            let b_cnt: u64 = 0
+            for _it in 0..2 {
+                mask = 0
+                fr_s = 0; fg_s = 0; fb_s = 0; f_cnt = 0
+                br_s = 0; bg_s = 0; bb_s = 0; b_cnt = 0
+                for k in 0..nvis {
+                    let use_fg = if has_trans {
+                        true
+                    } else if best_d < 1.0 {
+                        true
+                    } else {
+                        din99d_dist_sq(plab[k], c1) <= din99d_dist_sq(plab[k], c0)
+                    }
+                    if use_fg {
+                        mask = mask | pmask[k]
+                        fr_s += pr[k].to_u64()
+                        fg_s += pg[k].to_u64()
+                        fb_s += pb[k].to_u64()
+                        f_cnt += 1
+                    } else {
+                        br_s += pr[k].to_u64()
+                        bg_s += pg[k].to_u64()
+                        bb_s += pb[k].to_u64()
+                        b_cnt += 1
+                    }
+                }
+                if f_cnt > 0 { c1 = rgb_to_din99d((fr_s / f_cnt).to_u8(), (fg_s / f_cnt).to_u8(), (fb_s / f_cnt).to_u8()) }
+                if b_cnt > 0 { c0 = rgb_to_din99d((br_s / b_cnt).to_u8(), (bg_s / b_cnt).to_u8(), (bb_s / b_cnt).to_u8()) }
+            }
+            let fr: u8 = if f_cnt > 0 { (fr_s / f_cnt).to_u8() } else { 0 }
+            let fg: u8 = if f_cnt > 0 { (fg_s / f_cnt).to_u8() } else { 0 }
+            let fb: u8 = if f_cnt > 0 { (fb_s / f_cnt).to_u8() } else { 0 }
+            if !fg_set || fr != lfr || fg != lfg || fb != lfb {
+                line.push_str("\x1b[38;2;${fr};${fg};${fb}m")
+                fg_set = true; lfr = fr; lfg = fg; lfb = fb
+            }
+            if has_trans || b_cnt == 0 {
+                if bg_set {
+                    line.push_str("\x1b[49m")
+                    bg_set = false
+                }
+            } else {
+                let br = (br_s / b_cnt).to_u8()
+                let bg = (bg_s / b_cnt).to_u8()
+                let bb = (bb_s / b_cnt).to_u8()
+                if !bg_set || br != lbr || bg != lbg || bb != lbb {
+                    line.push_str("\x1b[48;2;${br};${bg};${bb}m")
+                    bg_set = true; lbr = br; lbg = bg; lbb = bb
+                }
+            }
+            let cp = if sub_h == 3 { sextant_cp(mask) } else { octant_cp(mask) }
+            push_utf8_scalar(mut line, cp)
+            continue(bx + 2)
+        }
+        if fg_set || bg_set { line.push_str(ANSI_RESET) }
+        lines.push(line.to_str() ?? "")
+        continue(by + sub_h)
+    }
+    lines
+}
+
+/// Renders RGBA8 pixels as TrueColor luminance-ramp ASCII art.
+priv fn render_ascii_img_rgba(rgba: [u8], w: u64, h: u64) -> Vec<str> {
+    let ramp: [u8; 10] = [' ', '.', ':', '-', '=', '+', '*', '#', '%', '@']
+    let lines: Vec<str> = []
+    for y in 0..h {
+        let line: std.bytes.Bytes = std.bytes.Bytes.with_capacity(w * 8)
+        let fg_set = false
+        let lfr: u8 = 0
+        let lfg: u8 = 0
+        let lfb: u8 = 0
+        for x in 0..w {
+            let off = (y * w + x) * 4
+            if rgba[off + 3] < 64 {
+                line.push_byte(' ')
+                continue
+            }
+            let r = rgba[off]
+            let g = rgba[off + 1]
+            let b = rgba[off + 2]
+            let lum = (r.to_u64() * 299 + g.to_u64() * 587 + b.to_u64() * 114) / 1000
+            let idx = std.num.min((lum * 9) / 255, 9)
+            if !fg_set || r != lfr || g != lfg || b != lfb {
+                line.push_str("\x1b[38;2;${r};${g};${b}m")
+                fg_set = true; lfr = r; lfg = g; lfb = b
+            }
+            line.push_byte(ramp[idx])
+        }
+        if fg_set { line.push_str(ANSI_RESET) }
+        lines.push(line.to_str() ?? "")
+    }
+    lines
+}
+
+priv struct ColorBox {
+    colors: Vec<(u8, u8, u8)>
+}
+
+priv fn box_ranges(cs: Vec<(u8, u8, u8)>) -> (u8, u8, u8) {
+    let min_r: u8 = 255
+    let max_r: u8 = 0
+    let min_g: u8 = 255
+    let max_g: u8 = 0
+    let min_b: u8 = 255
+    let max_b: u8 = 0
+    for c in cs {
+        if c.0 < min_r { min_r = c.0 }
+        if c.0 > max_r { max_r = c.0 }
+        if c.1 < min_g { min_g = c.1 }
+        if c.1 > max_g { max_g = c.1 }
+        if c.2 < min_b { min_b = c.2 }
+        if c.2 > max_b { max_b = c.2 }
+    }
+    (max_r - min_r, max_g - min_g, max_b - min_b)
+}
+
+/// Adaptive Median-Cut palette quantization (up to `max_colors`, e.g., 240 for Sixel).
+priv fn quantize_median_cut(rgba: [u8], max_colors: u64) -> Vec<(u8, u8, u8)> {
+    let px_count = rgba.len() / 4
+    if px_count == 0 || max_colors == 0 { return [] }
+    let stride = if px_count > 16384 { px_count / 16384 } else { 1 }
+    let samples: Vec<(u8, u8, u8)> = []
+    loop (i: u64 = 0) {
+        if i >= px_count { break () }
+        let off = i * 4
+        if rgba[off + 3] >= 64 {
+            samples.push((rgba[off], rgba[off + 1], rgba[off + 2]))
+        }
+        continue(i + stride)
+    }
+    if samples.is_empty() { return [] }
+    let boxes: Vec<ColorBox> = [ColorBox { colors: samples }]
+    loop () {
+        if boxes.len() >= max_colors { break () }
+        let best_idx: u64 = 0
+        let best_span: u8 = 0
+        let best_ch: u64 = 0
+        let can_split = false
+        for bi in 0..boxes.len() {
+            let .Some(bx) = boxes.get_view(bi) else { continue }
+            if bx.colors.len() < 2 { continue }
+            let (rr, rg, rb) = box_ranges(bx.colors)
+            let span = std.num.max(rr, std.num.max(rg, rb))
+            if span > best_span {
+                best_span = span
+                best_idx = bi
+                best_ch = if rr >= rg && rr >= rb { 0 } else if rg >= rb { 1 } else { 2 }
+                can_split = true
+            }
+        }
+        if !can_split || best_span == 0 { break () }
+        let chosen = boxes[best_idx].colors.clone()
+        chosen.sort_by { a, b =>
+            let va = if best_ch == 0 { a.0 } else if best_ch == 1 { a.1 } else { a.2 }
+            let vb = if best_ch == 0 { b.0 } else if best_ch == 1 { b.1 } else { b.2 }
+            if va < vb { .Less } else if va > vb { .Greater } else { .Equal }
+        }
+        let mid = chosen.len() / 2
+        let left: Vec<(u8, u8, u8)> = chosen.slice(0, mid)
+        let right: Vec<(u8, u8, u8)> = chosen.slice(mid, chosen.len())
+        boxes[best_idx] = ColorBox { colors: left }
+        boxes.push(ColorBox { colors: right })
+    }
+    let pal: Vec<(u8, u8, u8)> = []
+    for bx in boxes {
+        if bx.colors.is_empty() { continue }
+        let sr: u64 = 0
+        let sg: u64 = 0
+        let sb: u64 = 0
+        for c in bx.colors {
+            sr += c.0.to_u64()
+            sg += c.1.to_u64()
+            sb += c.2.to_u64()
+        }
+        let n = bx.colors.len()
+        pal.push(((sr / n).to_u8(), (sg / n).to_u8(), (sb / n).to_u8()))
+    }
+    pal
+}
+
+/// Encodes RGBA8 pixels into a DEC Sixel sequence (adaptive Median-Cut palette, `P2=1` transparency, single-pass RLE).
+priv fn encode_sixel(rgba: [u8], w: u64, h: u64, dither: str) -> str {
+    let total = w * h
+    if total == 0 || rgba.len() < total * 4 { return "" }
+    let dithered = apply_dither_rgba(rgba, w, h, dither, 8)
+    let src: [u8] = dithered.view_of()
+    let pal = quantize_median_cut(src, 240)
+    if pal.is_empty() {
+        return "\x1bP0;1q\"1;1;${w};${h}\x1b\\"
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(total * 2)
+    out.push_str("\x1bP0;1q\"1;1;${w};${h}")
+
+    let p_len = pal.len()
+    let indexed: Vec<u16> = Vec.with_capacity<u16>(total)
+    let used: Vec<bool> = Vec.filled<bool>(p_len, false)
+    for i in 0..total {
+        let off = i * 4
+        if src[off + 3] < 64 {
+            indexed.push(255)
+        } else {
+            let px = (src[off], src[off + 1], src[off + 2])
+            let best_ci: u64 = 0
+            let best_d: u64 = std.u64.MAX
+            for ci in 0..p_len {
+                let d = rgb_dist_sq(px, pal[ci])
+                if d < best_d {
+                    best_d = d
+                    best_ci = ci
+                    if d == 0 { break }
+                }
+            }
+            indexed.push(best_ci.to_u16())
+            used[best_ci] = true
+        }
+    }
+
+    for idx in 0..p_len {
+        if !used[idx] { continue }
+        let c = pal[idx]
+        let rp = (c.0.to_u64() * 100 + 127) / 255
+        let gp = (c.1.to_u64() * 100 + 127) / 255
+        let bp = (c.2.to_u64() * 100 + 127) / 255
+        out.push_str("#${idx};2;${rp};${gp};${bp}")
+    }
+
+    let band_masks: Vec<u8> = Vec.filled<u8>(p_len * w, 0)
+    let seen: Vec<bool> = Vec.filled<bool>(p_len, false)
+    let active: Vec<u64> = Vec.with_capacity<u64>(p_len)
+
+    loop (band_y: u64 = 0) {
+        if band_y >= h { break () }
+        active.clear()
+        for dy in 0..6 {
+            let y = band_y + dy
+            if y >= h { break }
+            let row = y * w
+            let bit: u8 = 1 << dy.to_u8()
+            for x in 0..w {
+                let c = indexed[row + x].to_u64()
+                if c < p_len {
+                    let m_idx = c * w + x
+                    band_masks[m_idx] = band_masks[m_idx] | bit
+                    if !seen[c] {
+                        seen[c] = true
+                        active.push(c)
+                    }
+                }
+            }
+        }
+        active.sort()
+        let first = true
+        for cid in active {
+            if !first { out.push_byte('$') }
+            first = false
+            out.push_str("#${cid}")
+            let base = cid * w
+            let cur_ch: u8 = 0
+            let run: u64 = 0
+            for x in 0..w {
+                let bits = band_masks[base + x]
+                band_masks[base + x] = 0
+                let ch = 63 + bits
+                if run == 0 {
+                    cur_ch = ch
+                    run = 1
+                } else if ch == cur_ch {
+                    run += 1
+                } else {
+                    emit_sixel_rle(mut out, cur_ch, run)
+                    cur_ch = ch
+                    run = 1
+                }
+            }
+            seen[cid] = false
+            if run > 0 && cur_ch != '?' {
+                emit_sixel_rle(mut out, cur_ch, run)
+            }
+        }
+        if band_y + 6 < h { out.push_byte('-') }
+        continue(band_y + 6)
+    }
+    out.push_str("\x1b\\")
+    out.to_str() ?? ""
+}
+
+priv fn emit_sixel_rle(mut out: std.bytes.Bytes, ch: u8, count: u64) {
+    if count == 0 { return }
+    if count <= 3 {
+        for _ in 0..count { out.push_byte(ch) }
+    } else {
+        out.push_str("!${count}")
+        out.push_byte(ch)
+    }
+}
+
+/// Encodes raw image file bytes into an iTerm2 OSC 1337 inline sequence with `size=`.
+priv fn encode_iterm(file_bytes: [u8], cols: u64, rows: u64) -> str {
+    let b64 = std.enc.base64_str(file_bytes, .Standard)
+    "\x1b]1337;File=inline=1;size=${file_bytes.len()};width=${cols};height=${rows};preserveAspectRatio=1:${b64}\x07"
+}
+
+priv fn encode_png_rgba(rgba: [u8], w: u64, h: u64) -> Option<Vec<u8>> needs { SysInfoFfi } {
+    if w == 0 || h == 0 { return .None }
+    let cap = w * h * 4 + 4096
+    let buf: Vec<u8> = Vec.filled<u8>(cap, 0)
+    let n = SysInfoFfi.img_encode_png(rgba, w, h, mut buf.slice_mut(0, cap))
+    if n <= 0 { return .None }
+    .Some(buf.slice(0, n.to_u64()))
+}
+
+/// Loaded and prepared media ready to display alongside the telemetry card.
+priv struct RenderedMedia {
+    logo_lines: Vec<str>
+    logo_width: u64
+    prefix_esc: str
+    image_palette: Vec<(u8, u8, u8)>
+    direct_mode: bool
+    kitty_image_id: u64 = 0
+}
+
+priv fn resize_rgba_buf(src: [u8], sw: u64, sh: u64, dw: u64, dh: u64) -> Option<Vec<u8>> needs { SysInfoFfi } {
+    let need = dw * dh * 4
+    let dst: Vec<u8> = Vec.filled<u8>(need, 0)
+    let rc = SysInfoFfi.img_resize_rgba(src, sw, sh, mut dst.slice_mut(0, need), dw, dh)
+    if rc == 0 { .Some(dst) } else { .None }
+}
+
+/// Formats direct-mode graphics (Sixel, iTerm2, Kitty direct) positioned as `left`, `right`, `top`, or `bottom`.
+priv fn compose_direct_media(prefix_esc: str, img_rows: u64, img_w: u64, card_lines: Vec<str>, gap: u64, left_pad: u64, pos: str) -> str {
+    let ch = card_lines.len()
+    let eff_pos = std.text.ascii_lower_str(pos.trim())
+    if eff_pos == "top" {
+        let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(prefix_esc.len() + (img_rows + ch) * 64)
+        let total = img_rows + (if ch > 0 { 1 + ch } else { 0 })
+        for _ in 0..total { out.push_byte('\n') }
+        out.push_str("\x1b[${total}A\r\x1b7")
+        if left_pad > 0 { out.push_str("\x1b[${left_pad}C") }
+        out.push_str(prefix_esc)
+        out.push_str("\x1b8")
+        if img_rows + 1 > 0 { out.push_str("\x1b[${img_rows + 1}B") }
+        for i in 0..ch {
+            if card_lines.get_view(i) is .Some(line) {
+                if left_pad > 0 { out.push_str("\x1b[${left_pad}C") }
+                out.push_str(line)
+            }
+            out.push_byte('\n')
+        }
+        return out.to_str() ?? ""
+    }
+    if eff_pos == "bottom" {
+        let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(prefix_esc.len() + (img_rows + ch) * 64)
+        for i in 0..ch {
+            if card_lines.get_view(i) is .Some(line) {
+                if left_pad > 0 { out.push_str("\x1b[${left_pad}C") }
+                out.push_str(line)
+            }
+            out.push_byte('\n')
+        }
+        out.push_byte('\n')
+        for _ in 0..img_rows { out.push_byte('\n') }
+        if img_rows > 0 { out.push_str("\x1b[${img_rows}A\r") }
+        if left_pad > 0 { out.push_str("\x1b[${left_pad}C") }
+        out.push_str(prefix_esc)
+        if img_rows > 0 { out.push_str("\x1b[${img_rows}B\r") }
+        return out.to_str() ?? ""
+    }
+    let total_rows = std.num.max(img_rows, ch)
+    if total_rows == 0 { return prefix_esc.clone() }
+    let img_off = if total_rows > img_rows { (total_rows - img_rows) / 2 } else { 0 }
+    let card_off = if total_rows > ch { (total_rows - ch) / 2 } else { 0 }
+    let max_cw: u64 = 0
+    for cl in card_lines {
+        let w = visible_width(cl)
+        if w > max_cw { max_cw = w }
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(prefix_esc.len() + total_rows * 64)
+    // Reserve vertical space first so image emission cannot scroll the terminal.
+    for _ in 0..total_rows { out.push_byte('\n') }
+    out.push_str("\x1b[${total_rows}A\r\x1b7")
+    if img_off > 0 { out.push_str("\x1b[${img_off}B") }
+    let img_col = if eff_pos == "right" { left_pad + max_cw + gap } else { left_pad }
+    if img_col > 0 { out.push_str("\x1b[${img_col}C") }
+    out.push_str(prefix_esc)
+    out.push_str("\x1b8")
+    let col_shift = if eff_pos == "right" { left_pad } else { left_pad + img_w + gap }
+    for i in 0..total_rows {
+        if i >= card_off && i - card_off < ch {
+            if card_lines.get_view(i - card_off) is .Some(line) {
+                if col_shift > 0 { out.push_str("\x1b[${col_shift}C") }
+                out.push_str(line)
+            }
+        }
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}
+
+priv fn detect_proto_name(requested: str, is_tty: bool) -> str needs { std.sys.Env } {
+    match detect_img_proto(requested, is_tty) {
+        .KittyPlaceholder => "kitty"
+        .KittyDirect => "kitty-direct"
+        .Sixel => "sixel"
+        .Iterm => "iterm"
+        .Octant => "octant"
+        .Sextant => "sextant"
+        .Braille => "braille"
+        .Halfblock => "halfblock"
+        .AsciiImg => "ascii"
+    }
+}
+
+priv fn is_image_filename(name: str) -> bool {
+    let lower = std.text.ascii_lower_str(name)
+    lower.ends_with(".png")
+        || lower.ends_with(".jpg")
+        || lower.ends_with(".jpeg")
+        || lower.ends_with(".gif")
+        || lower.ends_with(".webp")
+}
+
+/// Excludes up to the 3 most recently shown images (matching `rustfetch` LRU cycling).
+priv fn filter_candidate_images(files: Vec<str>, recent: Vec<str>) -> Vec<str> {
+    let n = files.len()
+    let exclude_count: u64 = if n <= 1 { 0 } else if n == 2 { 1 } else if n == 3 { 2 } else { 3 }
+    let excluded: Vec<str> = []
+    for r in recent {
+        if excluded.len() >= exclude_count { break }
+        let rname = base_name(r)
+        let matched = for f in files {
+            if f == r || (!rname.is_empty() && base_name(f) == rname) {
+                break true
+            }
+        } else {
+            false
+        }
+        if matched && !excluded.contains(r) {
+            excluded.push(r.clone())
+        }
+    }
+    let out: Vec<str> = []
+    for f in files {
+        let fname = base_name(f)
+        let skip = for ex in excluded {
+            if ex == f || (!fname.is_empty() && base_name(ex) == fname) {
+                break true
+            }
+        } else {
+            false
+        }
+        if !skip { out.push(f.clone()) }
+    }
+    if out.is_empty() { files.clone() } else { out }
+}
+
+/// Prepends `chosen` to the LRU history list, capping length at 3 entries.
+priv fn update_recent_history(recent: Vec<str>, chosen: str) -> Vec<str> {
+    let out: Vec<str> = [chosen.clone()]
+    for r in recent {
+        if out.len() >= 3 { break }
+        if r != chosen && !r.is_empty() {
+            out.push(r.clone())
+        }
+    }
+    out
+}
+
+priv fn cache_dir_path() -> Option<str> needs { std.sys.Env } {
+    let base = std.sys.cache_dir()?
+    .Some(std.path.join(base, "bloodfetch"))
+}
+
+priv fn ensure_dir_chain(path: str) needs { std.sys.Fs } {
+    if path.is_empty() || path == "/" { return () }
+    if path_exists(path) { return () }
+    if (try std.path.parent(path)).ok() is .Some(p) {
+        if p != path { ensure_dir_chain(p) }
+    }
+    match try std.sys.Fs.create_dir(path) {
+        .Ok(_) => ()
+        .Err(_) => ()
+    }
+}
+
+priv fn list_image_files(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let .Some(entries) = (try std.sys.Fs.list(dir)).ok() else { return [] }
+    let files: Vec<str> = []
+    for e in entries {
+        if is_image_filename(e.name) {
+            files.push(std.path.join(dir, e.name))
+        }
+    }
+    files.sort()
+    files
+}
+
+priv fn tty_logo_dir_path() -> Option<str> needs { std.sys.Env } {
+    let cd = cache_dir_path()?
+    .Some(std.path.join(cd, "tty"))
+}
+
+priv fn save_tty_logo(img_path: str) needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let .Some(key) = current_tty_key() else { return () }
+    let .Some(td) = tty_logo_dir_path() else { return () }
+    ensure_dir_chain(td)
+    write_text_atomic(std.path.join(td, key), img_path)
+}
+
+priv fn load_tty_logo() -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    let key = current_tty_key()?
+    let td = tty_logo_dir_path()?
+    read_trimmed_opt(std.path.join(td, key))
+}
+
+/// Picks a random image from `dir_path` (with `rustfetch`/fastfetch fallbacks and 3-item LRU).
+priv fn pick_random_image(dir_path: str, keep_last: bool, prefer_tty: bool) -> Option<str> needs { std.sys.Env, std.sys.Fs, SysInfoFfi } {
+    if prefer_tty {
+        if load_tty_logo() is .Some(saved) {
+            if path_exists(saved) {
+                return .Some(saved)
+            }
+        }
+    }
+    let primary = expand_tilde(dir_path.trim())
+    let files = list_image_files(primary)
+    if files.is_empty() {
+        if std.sys.config_dir() is .Some(cfg_root) {
+            let rf = std.path.join(cfg_root, "rustfetch/logos")
+            files = list_image_files(rf)
+            if files.is_empty() {
+                let ff = std.path.join(cfg_root, "fastfetch/logos")
+                files = list_image_files(ff)
+            }
+        }
+    }
+    if files.is_empty() { return .None }
+
+    let cdir = cache_dir_path()
+    let recent: Vec<str> = []
+    if cdir is .Some(cd) {
+        let rf = std.path.join(cd, "recent_images")
+        if read_file_opt(rf) is .Some(content) {
+            for line in content.lines() {
+                let t = line.trim()
+                if !t.is_empty() && recent.len() < 3 {
+                    recent.push(t)
+                }
+            }
+        }
+        if recent.is_empty() {
+            let lf = std.path.join(cd, "last_logo")
+            if read_trimmed_opt(lf) is .Some(last) {
+                recent.push(last)
+            }
+        }
+    }
+
+    if keep_last && !recent.is_empty() {
+        let first = recent[0]
+        let fname = base_name(first)
+        for f in files {
+            if f == first || (!fname.is_empty() && base_name(f) == fname) {
+                save_tty_logo(f)
+                return .Some(f.clone())
+            }
+        }
+    }
+
+    let candidates = filter_candidate_images(files, recent)
+    let idx = SysInfoFfi.rand_u64() % candidates.len()
+    let chosen = candidates[idx].clone()
+
+    if cdir is .Some(cd) {
+        ensure_dir_chain(cd)
+        let updated = update_recent_history(recent, chosen)
+        write_text_atomic(std.path.join(cd, "last_logo"), chosen)
+        write_text_atomic(std.path.join(cd, "recent_images"), std.text.join(updated, "\n"))
+    }
+    save_tty_logo(chosen)
+    .Some(chosen)
+}
+
+/// Opens an image/GIF/WebP and prepares output for the selected terminal graphics protocol.
+priv fn prepare_image_media(
+    path: str,
+    target_cols: u64,
+    max_rows: u64,
+    protocol: str,
+    is_tty: bool,
+    auto_color: bool,
+    logo_cache: str,
+    symbols: str,
+    dither: str,
+    font_ratio: f64,
+    kitty_transport: str,
+) -> Option<RenderedMedia> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let (cell_w, cell_h) = cell_size_px_with_ratio(font_ratio, is_tty)
+    let proto = detect_img_proto_full(protocol, symbols, is_tty, true)
+    let proto_name = match proto {
+        .KittyPlaceholder => "kitty"
+        .KittyDirect => "kitty-direct"
+        .Sixel => "sixel"
+        .Iterm => "iterm"
+        .Octant => "octant"
+        .Sextant => "sextant"
+        .Braille => "braille"
+        .Halfblock => "halfblock"
+        .AsciiImg => "ascii"
+    }
+    let mux = detect_mux_env()
+    let mtime = stat_mtime_secs(path)
+    let cache_mode = std.text.ascii_lower_str(logo_cache.trim())
+    let key_src = "v2|${VERSION}|${path}|${mtime}|${target_cols}|${max_rows}|${cell_w}x${cell_h}|${proto_name}|${dither}|${kitty_transport}|${mux_name(mux)}|${auto_color}"
+    let key_hex = fnv1a_hex(key_src)
+    let use_read_cache = cache_mode == "true" && mtime > 0 && kitty_transport != "shm" && kitty_transport != "temp"
+    let use_write_cache = (cache_mode == "true" || cache_mode == "regen") && mtime > 0 && kitty_transport != "shm" && kitty_transport != "temp"
+
+    if use_read_cache {
+        if load_media_cache(key_hex) is .Some(cached) {
+            return .Some(cached)
+        }
+    }
+
+    let open_max_frames: u32 = match proto {
+        .KittyPlaceholder | .KittyDirect => 60
+        _ => 1
+    }
+    let handle: u64 = provide { std.mem.Arena } {
+        let .Ok(cp) = try std.ffi.CStr.from_str(path) else { return .None }
+        SysInfoFfi.img_open_opts(cp, open_max_frames)
+    }
+    if handle == 0 { return .None }
+    defer SysInfoFfi.img_close(handle)
+
+    let info: [u64; 4] = [0, 0, 0, 0]
+    if SysInfoFfi.img_info(handle, mut info) != 0 { return .None }
+    let orig_w = info[0]
+    let orig_h = info[1]
+    let frame_count = info[2]
+    let loop_count = SysInfoFfi.img_loop_count(handle).to_u64()
+    if orig_w == 0 || orig_h == 0 || frame_count == 0 { return .None }
+
+    let (fit_c, fit_r) = fit_cells(orig_w, orig_h, target_cols, max_rows, cell_w, cell_h)
+
+    let raw_size = orig_w * orig_h * 4
+    let first_raw: Vec<u8> = Vec.filled<u8>(raw_size, 0)
+    if SysInfoFfi.img_frame_rgba(handle, 0, mut first_raw.slice_mut(0, raw_size)) != 0 {
+        return .None
+    }
+    let img_pal: Vec<(u8, u8, u8)> = if auto_color { extract_image_palette(first_raw.view_of()) } else { [] }
+    let is_ssh = env_opt("SSH_CONNECTION").is_some() || env_opt("SSH_TTY").is_some()
+
+    let rendered: Option<RenderedMedia> = match proto {
+        .Halfblock => {
+            let pw = fit_c
+            let ph = fit_r * 2
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: render_halfblock_rgba(scaled.view_of(), pw, ph)
+                logo_width: pw
+                prefix_esc: ""
+                image_palette: img_pal
+                direct_mode: false
+            })
+        }
+        .Octant => {
+            let pw = fit_c * 2
+            let ph = fit_r * 4
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: render_block_cell_rgba(scaled.view_of(), pw, ph, 4, dither)
+                logo_width: fit_c
+                prefix_esc: ""
+                image_palette: img_pal
+                direct_mode: false
+            })
+        }
+        .Sextant => {
+            let pw = fit_c * 2
+            let ph = fit_r * 3
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: render_block_cell_rgba(scaled.view_of(), pw, ph, 3, dither)
+                logo_width: fit_c
+                prefix_esc: ""
+                image_palette: img_pal
+                direct_mode: false
+            })
+        }
+        .AsciiImg => {
+            let pw = fit_c
+            let ph = fit_r
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: render_ascii_img_rgba(scaled.view_of(), pw, ph)
+                logo_width: fit_c
+                prefix_esc: ""
+                image_palette: img_pal
+                direct_mode: false
+            })
+        }
+        .Braille => {
+            let pw = fit_c * 2
+            let ph = fit_r * 4
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: render_braille_rgba(scaled.view_of(), pw, ph)
+                logo_width: fit_c
+                prefix_esc: ""
+                image_palette: img_pal
+                direct_mode: false
+            })
+        }
+        .Sixel => {
+            let pw = fit_c * cell_w
+            let ph = fit_r * cell_h
+            let scaled = resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph)?
+            .Some(RenderedMedia {
+                logo_lines: Vec.filled<str>(fit_r, "")
+                logo_width: fit_c
+                prefix_esc: wrap_mux(encode_sixel(scaled.view_of(), pw, ph, dither), mux)
+                image_palette: img_pal
+                direct_mode: true
+            })
+        }
+        .Iterm => {
+            let pw = std.num.min(fit_c * cell_w, 640)
+            let ph = std.num.min(fit_r * cell_h, 480)
+            let payload: Option<Vec<u8>> = if frame_count == 1 && (orig_w > pw || orig_h > ph) {
+                match resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph) {
+                    .Some(scaled) => encode_png_rgba(scaled.view_of(), pw, ph)
+                    .None => .None
+                }
+            } else {
+                .None
+            }
+            let bytes = match payload {
+                .Some(pb) => pb
+                .None => read_bytes_opt(path)?
+            }
+            .Some(RenderedMedia {
+                logo_lines: Vec.filled<str>(fit_r, "")
+                logo_width: fit_c
+                prefix_esc: wrap_mux(encode_iterm(bytes.view_of(), fit_c, fit_r), mux)
+                image_palette: img_pal
+                direct_mode: true
+            })
+        }
+        .KittyPlaceholder | .KittyDirect => {
+            let use_virtual = proto is .KittyPlaceholder
+            let pw = std.num.min(fit_c * cell_w, 640)
+            let ph = std.num.min(fit_r * cell_h, 480)
+            let image_id = next_kitty_image_id()
+            let lower_p = std.text.ascii_lower_str(path)
+            let is_local_png = !is_ssh && (mux is .None) && frame_count == 1 && lower_p.ends_with(".png")
+            let eff_tr = std.text.ascii_lower_str(kitty_transport.trim())
+            let u_flag = if use_virtual { ",U=1" } else { "" }
+            let c_flag = if use_virtual { "" } else { ",C=1" }
+            let seq_override: Option<str> = if eff_tr == "file" && is_local_png {
+                let pb: [u8] = path
+                .Some("\x1b_Ga=T${u_flag}${c_flag},c=${fit_c},r=${fit_r},q=2,i=${image_id},f=100,t=f;${std.enc.base64_str(pb, .Standard)}\x1b\\")
+            } else if eff_tr == "shm" && !is_ssh && (mux is .None) && frame_count == 1 {
+                match resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph) {
+                    .Some(scaled) => {
+                        let sname = "/bloodfetch-${image_id}"
+                        let rc: i32 = provide { std.mem.Arena } {
+                            match try std.ffi.CStr.from_str(sname) {
+                                .Ok(cs) => SysInfoFfi.shm_write(cs, scaled.view_of())
+                                .Err(_) => -1
+                            }
+                        }
+                        if rc == 0 {
+                            let sb: [u8] = sname
+                            .Some("\x1b_Ga=T${u_flag}${c_flag},c=${fit_c},r=${fit_r},q=2,i=${image_id},f=32,t=s,s=${pw},v=${ph},S=${scaled.len()};${std.enc.base64_str(sb, .Standard)}\x1b\\")
+                        } else {
+                            .None
+                        }
+                    }
+                    .None => .None
+                }
+            } else if eff_tr == "temp" && !is_ssh && (mux is .None) && frame_count == 1 {
+                match resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph) {
+                    .Some(scaled) => {
+                        let tpath = "/tmp/tty-graphics-protocol-bf-${image_id}.rgba"
+                        if (try std.sys.Fs.write(tpath, scaled)).is_ok() {
+                            let tb: [u8] = tpath
+                            .Some("\x1b_Ga=T${u_flag}${c_flag},c=${fit_c},r=${fit_r},q=2,i=${image_id},f=32,t=t,s=${pw},v=${ph};${std.enc.base64_str(tb, .Standard)}\x1b\\")
+                        } else {
+                            .None
+                        }
+                    }
+                    .None => .None
+                }
+            } else if eff_tr == "auto" && is_local_png {
+                let pb: [u8] = path
+                .Some("\x1b_Ga=T${u_flag}${c_flag},c=${fit_c},r=${fit_r},q=2,i=${image_id},f=100,t=f;${std.enc.base64_str(pb, .Standard)}\x1b\\")
+            } else {
+                .None
+            }
+            let prefix_esc = match seq_override {
+                .Some(s) => s
+                .None => {
+                    let frames: Vec<(Vec<u8>, u64)> = []
+                    let max_frames = std.num.min(frame_count, 60)
+                    if resize_rgba_buf(first_raw.view_of(), orig_w, orig_h, pw, ph) is .Some(scaled) {
+                        frames.push((scaled, SysInfoFfi.img_frame_delay(handle, 0)))
+                    }
+                    for fi in 1..max_frames {
+                        let fb: Vec<u8> = Vec.filled<u8>(raw_size, 0)
+                        if SysInfoFfi.img_frame_rgba(handle, fi, mut fb.slice_mut(0, raw_size)) != 0 {
+                            continue
+                        }
+                        if resize_rgba_buf(fb.view_of(), orig_w, orig_h, pw, ph) is .Some(scaled) {
+                            frames.push((scaled, SysInfoFfi.img_frame_delay(handle, fi)))
+                        }
+                    }
+                    if frames.is_empty() { return .None }
+                    std.text.join(build_kitty_sequences(frames, pw, ph, fit_c, fit_r, image_id, use_virtual, mux, loop_count, eff_tr, path), "")
+                }
+            }
+            let ph_lines: Vec<str> = if use_virtual {
+                build_kitty_placeholders(image_id, fit_c, fit_r)
+            } else {
+                Vec.filled<str>(fit_r, "")
+            }
+            .Some(RenderedMedia {
+                logo_lines: ph_lines
+                logo_width: fit_c
+                prefix_esc
+                image_palette: img_pal
+                direct_mode: !use_virtual
+                kitty_image_id: image_id
+            })
+        }
+    }
+    let out = rendered?
+    if use_write_cache {
+        save_media_cache(key_hex, out)
+    }
+    .Some(out)
+}

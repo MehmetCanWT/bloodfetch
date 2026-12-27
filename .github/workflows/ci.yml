@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-test-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libpng-dev libjpeg-dev libgif-dev libwebp-dev fish zsh ffmpeg curl
+
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: C strict syntax check
+        run: clang -Wall -Wextra -Wpedantic -Wconversion -Wshadow -fsyntax-only -I/usr/include/webp c/sysinfo.c c/media.c
+
+      - name: Check, test, and lint
+        run: |
+          blood check --all-errors
+          blood test
+          blood lint --dead --entry bloodfetch.main
+
+      - name: Build release binary
+        run: BLOOD_CPU=generic blood build --release --opt 3 --lto thin -o bloodfetch
+
+      - name: Validate installer and shell scripts
+        run: |
+          bash -n install.sh
+          ./bloodfetch --init bash | bash -n
+          ./bloodfetch --init zsh | zsh -n
+          ./bloodfetch --init fish | fish -n
+          ./bloodfetch --completions fish | fish -n

@@ -1,0 +1,272 @@
+namespace bloodfetch
+
+priv fn is_video_filename(path: str) -> bool {
+    let lower = std.text.ascii_lower_str(path.trim())
+    lower.ends_with(".mp4")
+        || lower.ends_with(".mkv")
+        || lower.ends_with(".webm")
+        || lower.ends_with(".mov")
+        || lower.ends_with(".avi")
+        || lower.ends_with(".m4v")
+}
+
+priv fn video_cache_dir_path() -> Option<str> needs { std.sys.Env } {
+    let cd = cache_dir_path()?
+    .Some(std.path.join(cd, "video"))
+}
+
+priv fn save_video_frame_cache(key_hex: str, frames: Vec<str>) needs { std.sys.Env, std.sys.Fs } {
+    let .Some(vd) = video_cache_dir_path() else { return () }
+    ensure_dir_chain(vd)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(frames.len() * 128)
+    out.push_str("v=1\n")
+    for fr in frames {
+        let fb: [u8] = fr
+        out.push_str("F=${std.enc.base64_str(fb, .Standard)}\n")
+    }
+    write_text_atomic(std.path.join(vd, "${key_hex}.vcache"), out.to_str() ?? "")
+}
+
+priv fn load_video_frame_cache(key_hex: str) -> Option<Vec<str>> needs { std.sys.Env, std.sys.Fs } {
+    let vd = video_cache_dir_path()?
+    let raw = read_file_opt(std.path.join(vd, "${key_hex}.vcache"))?
+    let ver = ""
+    let out: Vec<str> = []
+    for line in raw.lines() {
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        match k {
+            "v" => ver = v
+            "F" => if !v.is_empty() {
+                let vb: [u8] = v
+                let dec = (try std.enc.base64_decode_vec(vb, .Standard)).ok()?
+                out.push((try std.text.from_utf8(dec)).ok()?)
+            }
+            _ => ()
+        }
+    }
+    if ver == "1" && !out.is_empty() { .Some(out) } else { .None }
+}
+
+priv fn render_video_rgba_frame(
+    rgba: [u8],
+    pw: u64,
+    ph: u64,
+    fit_c: u64,
+    fit_r: u64,
+    proto: ImgProto,
+    mux: MuxKind,
+    dither: str,
+    kitty_id: u64,
+    card_lines: Vec<str>,
+    left_pad: u64,
+    avail_cols: u64,
+    term_cols: u64,
+    padding: u64,
+    center: bool,
+    pos: str,
+) -> str {
+    match proto {
+        .KittyPlaceholder | .KittyDirect => {
+            let use_v = proto is .KittyPlaceholder
+            let seqs = build_kitty_sequences(
+                [(copy_slice_vec(rgba), 0)], pw, ph, fit_c, fit_r, kitty_id, use_v, mux, 0, "direct", "",
+            )
+            let pre = std.text.join(seqs, "")
+            if use_v {
+                let pl = build_kitty_placeholders(kitty_id, fit_c, fit_r)
+                let body = compose_with_position(pl, fit_c, card_lines, 3, pos)
+                let clamped = clamp_output_lines(body, avail_cols)
+                "${pre}${apply_horizontal_layout(clamped, term_cols, padding, center)}"
+            } else {
+                compose_direct_media(pre, fit_r, fit_c, card_lines, 3, left_pad, pos)
+            }
+        }
+        .Sixel => {
+            let pre = wrap_mux(encode_sixel(rgba, pw, ph, dither), mux)
+            compose_direct_media(pre, fit_r, fit_c, card_lines, 3, left_pad, pos)
+        }
+        .Octant => {
+            let lines = render_block_cell_rgba(rgba, pw, ph, 4, dither)
+            let body = compose_with_position(lines, fit_c, card_lines, 3, pos)
+            let clamped = clamp_output_lines(body, avail_cols)
+            apply_horizontal_layout(clamped, term_cols, padding, center)
+        }
+        .Sextant => {
+            let lines = render_block_cell_rgba(rgba, pw, ph, 3, dither)
+            let body = compose_with_position(lines, fit_c, card_lines, 3, pos)
+            let clamped = clamp_output_lines(body, avail_cols)
+            apply_horizontal_layout(clamped, term_cols, padding, center)
+        }
+        .Braille => {
+            let lines = render_braille_rgba(rgba, pw, ph)
+            let body = compose_with_position(lines, fit_c, card_lines, 3, pos)
+            let clamped = clamp_output_lines(body, avail_cols)
+            apply_horizontal_layout(clamped, term_cols, padding, center)
+        }
+        .AsciiImg => {
+            let lines = render_ascii_img_rgba(rgba, pw, ph)
+            let body = compose_with_position(lines, fit_c, card_lines, 3, pos)
+            let clamped = clamp_output_lines(body, avail_cols)
+            apply_horizontal_layout(clamped, term_cols, padding, center)
+        }
+        _ => {
+            let lines = render_halfblock_rgba(rgba, pw, ph)
+            let body = compose_with_position(lines, fit_c, card_lines, 3, pos)
+            let clamped = clamp_output_lines(body, avail_cols)
+            apply_horizontal_layout(clamped, term_cols, padding, center)
+        }
+    }
+}
+
+/// Streams a video file through `ffmpeg` pipe with monotonic drop-frame pacing and optional `ffplay` audio.
+priv fn play_video_fetch(
+    path: str,
+    cfg: Config,
+    card_lines: Vec<str>,
+    term_cols: u64,
+    term_rows: u64,
+    is_tty: bool,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, SysInfoFfi } {
+    let (eff_w, eff_h, eff_pos) = plan_image_layout(
+        cfg.image_width, cfg.image_height, term_cols, term_rows,
+        cfg.padding, cfg.center, cfg.logo_position, 0,
+    )
+    let (cell_w, cell_h) = cell_size_px_with_ratio(cfg.font_ratio, is_tty)
+    let proto = detect_img_proto_full(cfg.protocol, cfg.symbols, is_tty, false)
+    let mux = detect_mux_env()
+    let eff_fps = if cfg.fps == 0 { 12 } else { std.num.clamp(cfg.fps, 1, 60) }
+    let (pw, ph): (u64, u64) = match proto {
+        .KittyPlaceholder | .KittyDirect | .Sixel => (std.num.min(eff_w * cell_w, 480), std.num.min(eff_h * cell_h, 320))
+        .Octant | .Braille => (eff_w * 2, eff_h * 4)
+        .Sextant => (eff_w * 2, eff_h * 3)
+        .AsciiImg => (eff_w, eff_h)
+        _ => (eff_w, eff_h * 2)
+    }
+    let avail_cols = calc_content_cols(term_cols, cfg.padding, cfg.center)
+    let max_cw: u64 = 0
+    for cl in card_lines {
+        let cw = visible_width(cl)
+        if cw > max_cw { max_cw = cw }
+    }
+    let total_w = eff_w + 3 + max_cw
+    let left_pad: u64 = if term_cols > 0 && total_w >= term_cols {
+        0
+    } else if cfg.center {
+        if term_cols > total_w { (term_cols - total_w) / 2 } else { 0 }
+    } else if cfg.padding > 0 {
+        if term_cols > 0 { std.num.min(cfg.padding, term_cols - total_w) } else { cfg.padding }
+    } else {
+        0
+    }
+
+    let is_kitty = (proto is .KittyPlaceholder) || (proto is .KittyDirect)
+    let kitty_id: u64 = if is_kitty { next_kitty_image_id() } else { 0 }
+    let frame_ns: u64 = 1_000_000_000 / eff_fps
+    let frame_ms: u64 = std.num.max(1000 / eff_fps, 16)
+    let raw_in = std.sys.Stdio.is_tty(0)
+    let cache_key = fnv1a_hex("vid|${VERSION}|${path}|${stat_mtime_secs(path)}|${pw}x${ph}|${eff_fps}|${detect_proto_name(cfg.protocol, is_tty)}|${cfg.dither}|${cfg.frames}")
+    let want_cache = cfg.logo_cache != "false" && cfg.frames > 0 && cfg.frames <= 120
+
+    if want_cache && cfg.logo_cache == "true" && !cfg.video_sound {
+        if load_video_frame_cache(cache_key) is .Some(cached_frames) {
+            if !is_tty {
+                return write_out_exit(cached_frames[0])
+            }
+            SysInfoFfi.term_signals_install(1, 1)
+            defer SysInfoFfi.term_signals_restore()
+            if raw_in { let _r = SysInfoFfi.raw_enter() }
+            defer { if raw_in { SysInfoFfi.raw_exit() } }
+            write_ctrl("\x1b[?25l\x1b[2J")
+            defer {
+                if is_kitty { write_ctrl(kitty_delete_seq(kitty_id, mux)) }
+                write_ctrl("\x1b[?25h\x1b[?7h")
+            }
+            let start_ns = std.perf.now_ns()
+            loop (step: u64 = 0) {
+                if !cfg.infinite && step >= cached_frames.len() { break () }
+                if (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+                let idx = step % cached_frames.len()
+                if write_out_exit("\x1b[?2026h\x1b[?7l\x1b[H${cached_frames[idx]}\x1b[?7h\x1b[?2026l") != 0 { break () }
+                let target_ns = start_ns + (step + 1) * frame_ns
+                let now_ns = std.perf.now_ns()
+                let wait_ms: u64 = if target_ns > now_ns { (target_ns - now_ns) / 1_000_000 } else { 0 }
+                let key = if wait_ms > 0 { SysInfoFfi.poll_key(wait_ms) } else { SysInfoFfi.poll_key(0) }
+                if key == -2 || (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+                if key > 0 && (!cfg.hold || key == 'q' || key == 'Q' || key == 3 || cfg.exit_on_key) { break () }
+                continue(step + 1)
+            }
+            return 0
+        }
+    }
+
+    let handle: u64 = provide { std.mem.Arena } {
+        let .Ok(cp) = try std.ffi.CStr.from_str(path) else { return 0 }
+        let snd: i32 = if cfg.video_sound && is_tty { 1 } else { 0 }
+        SysInfoFfi.video_open(cp, pw, ph, eff_fps, snd)
+    }
+    if handle == 0 {
+        std.sys.Stdio.eprintln("bloodfetch: failed to open video '${path}' (is ffmpeg installed?)")
+        return 1
+    }
+    defer SysInfoFfi.video_close(handle)
+
+    let frame_bytes = pw * ph * 4
+    let buf: Vec<u8> = Vec.filled<u8>(frame_bytes, 0)
+
+    if !is_tty {
+        let rc = SysInfoFfi.video_read_frame(handle, mut buf.slice_mut(0, frame_bytes))
+        if rc != 1 { return 1 }
+        let out = render_video_rgba_frame(
+            buf.view_of(), pw, ph, eff_w, eff_h, proto, mux, cfg.dither,
+            kitty_id, card_lines, left_pad, avail_cols, term_cols, cfg.padding, cfg.center, eff_pos,
+        )
+        return write_out_exit(out)
+    }
+
+    SysInfoFfi.term_signals_install(1, 1)
+    defer SysInfoFfi.term_signals_restore()
+    if raw_in { let _r = SysInfoFfi.raw_enter() }
+    defer { if raw_in { SysInfoFfi.raw_exit() } }
+    write_ctrl("\x1b[?25l\x1b[2J")
+    defer {
+        if is_kitty { write_ctrl(kitty_delete_seq(kitty_id, mux)) }
+        write_ctrl("\x1b[?25h\x1b[?7h")
+    }
+
+    let cache_accum: Vec<str> = []
+    let start_ns = std.perf.now_ns()
+    loop (idx: u64 = 0) {
+        if !cfg.infinite && cfg.frames > 0 && idx >= cfg.frames { break () }
+        if (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+        let rc = SysInfoFfi.video_read_frame(handle, mut buf.slice_mut(0, frame_bytes))
+        if rc != 1 { break () }
+        let now_ns = std.perf.now_ns()
+        let late_drop = !want_cache && now_ns > start_ns + (idx + 1) * frame_ns
+        if !late_drop {
+            let rendered = render_video_rgba_frame(
+                buf.view_of(), pw, ph, eff_w, eff_h, proto, mux, cfg.dither,
+                kitty_id, card_lines, left_pad, avail_cols, term_cols, cfg.padding, cfg.center, eff_pos,
+            )
+            if want_cache { cache_accum.push(rendered.clone()) }
+            if is_kitty && idx > 0 {
+                write_ctrl(kitty_delete_seq(kitty_id, mux))
+            }
+            if write_out_exit("\x1b[?2026h\x1b[?7l\x1b[H${rendered}\x1b[?7h\x1b[?2026l") != 0 { break () }
+            let target_ns = start_ns + (idx + 1) * frame_ns
+            let after_ns = std.perf.now_ns()
+            let wait_ms: u64 = if target_ns > after_ns {
+                std.num.min((target_ns - after_ns) / 1_000_000, frame_ms)
+            } else {
+                0
+            }
+            let key = SysInfoFfi.poll_key(wait_ms)
+            if key == -2 || (SysInfoFfi.term_signals_poll() & 1) != 0 { break () }
+            if key > 0 && (!cfg.hold || key == 'q' || key == 'Q' || key == 3 || cfg.exit_on_key) { break () }
+        }
+        continue(idx + 1)
+    }
+    if want_cache && !cache_accum.is_empty() {
+        save_video_frame_cache(cache_key, cache_accum)
+    }
+    0
+}

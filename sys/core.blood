@@ -1,0 +1,891 @@
+namespace bloodfetch
+
+/// Collected telemetry item for rendering and JSON export.
+priv struct Entry {
+    key: str
+    label: str
+    icon: str
+    value: str
+    color: str = ""
+    value_color: str = ""
+    hide_label: bool = false
+    bar_override: Option<bool> = .None
+    bar_width: u64 = 0
+    bar_style: str = ""
+}
+
+/// Timing record produced by `--benchmark`.
+priv struct BenchRow {
+    key: str
+    micros: u64
+}
+
+/// Clean curated default module list (use `--all` for all 44 offline modules).
+priv fn default_module_order() -> Vec<str> {
+    [
+        "os", "host", "kernel", "uptime", "packages", "shell",
+        "display", "desktop", "terminal", "cpu", "gpu", "memory", "disk",
+    ]
+}
+
+/// Complete list of all offline supported module identifiers (`publicip` and `weather` are opt-in).
+priv fn all_module_names() -> Vec<str> {
+    [
+        "os", "os_age", "host", "board", "kernel", "uptime", "packages",
+        "shell", "desktop", "font", "terminal", "cpu", "cpu_detail", "cpu_usage", "temp",
+        "gpu", "dgpu", "igpu", "gpu_driver", "vulkan", "opencl", "memory", "swap",
+        "disk", "physicaldisk", "diskio", "battery", "power_profile", "brightness",
+        "display", "wallpaper", "sound", "media", "bluetooth", "wifi", "net_io",
+        "local_ip", "locale", "processes", "init", "container", "custom", "break", "divider",
+    ]
+}
+
+/// Returns the Nerd Font glyph for a module key.
+priv fn module_icon(key: str) -> str {
+    match key {
+        "os" => "󰌽"
+        "os_age" => "󰃭"
+        "host" => "󰌢"
+        "board" => "󰘚"
+        "kernel" => "󰒋"
+        "uptime" => "󱑂"
+        "packages" => "󰏖"
+        "shell" => "󰞷"
+        "desktop" => "󰨇"
+        "font" => "󰛖"
+        "terminal" => "󰆍"
+        "cpu" => "󰍛"
+        "cpu_detail" => "󰘚"
+        "cpu_usage" => "󰓅"
+        "temp" => "󰔏"
+        "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "󰢮"
+        "memory" => "󰘚"
+        "swap" => "󰓡"
+        "disk" | "physicaldisk" | "diskio" => "󰋊"
+        "battery" => "󰂁"
+        "power_profile" => "󰓅"
+        "brightness" => "󰃠"
+        "display" => "󰍹"
+        "wallpaper" => "󰸉"
+        "sound" => "󰕾"
+        "media" => "󰝚"
+        "bluetooth" => "󰂯"
+        "wifi" => "󰖩"
+        "net_io" => "󰛳"
+        "local_ip" | "publicip" => "󰩟"
+        "weather" => "󰖐"
+        "locale" => "󰗊"
+        "processes" => "󰒋"
+        "init" => ""
+        "container" => "󰡨"
+        "custom" => "󰅐"
+        _ => ""
+    }
+}
+
+/// Returns a module icon in the requested style (`nerd`, `ascii`, `emoji`, `none`).
+priv fn module_icon_styled(key: str, style: str) -> str {
+    let eff = std.text.ascii_lower_str(style.trim())
+    if eff == "none" { return "" }
+    if eff == "ascii" {
+        return match key {
+            "os" => "*"
+            "os_age" => "T"
+            "host" => "@"
+            "board" => "="
+            "kernel" => "#"
+            "uptime" => "+"
+            "packages" => "%"
+            "shell" => ">"
+            "desktop" | "display" => "="
+            "font" => "A"
+            "terminal" => "$"
+            "cpu" | "cpu_detail" | "cpu_usage" => "&"
+            "temp" | "battery" | "power_profile" => "!"
+            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "^"
+            "memory" | "swap" => "~"
+            "disk" | "physicaldisk" | "diskio" => "/"
+            "brightness" => "o"
+            "wallpaper" => "W"
+            "sound" | "media" => ")"
+            "bluetooth" | "wifi" | "net_io" | "local_ip" | "publicip" => ":"
+            "weather" => "C"
+            "locale" => "L"
+            "processes" | "init" | "container" => "|"
+            "custom" | "command" => "-"
+            _ => ""
+        }
+    }
+    if eff == "emoji" {
+        return match key {
+            "os" => "🐧"
+            "os_age" => "📅"
+            "host" => "💻"
+            "board" => "🧩"
+            "kernel" => "⚙"
+            "uptime" => "⏱"
+            "packages" => "📦"
+            "shell" => "🐚"
+            "desktop" | "display" => "🖥"
+            "font" => "🔤"
+            "terminal" => "⌨"
+            "cpu" | "cpu_detail" | "cpu_usage" => "⚡"
+            "temp" => "🌡"
+            "gpu" | "dgpu" | "igpu" | "gpu_driver" | "vulkan" | "opencl" => "🎮"
+            "memory" | "swap" => "🧠"
+            "disk" | "physicaldisk" | "diskio" => "💾"
+            "battery" => "🔋"
+            "power_profile" => "🚀"
+            "brightness" => "☀"
+            "wallpaper" => "🖼"
+            "sound" => "🔊"
+            "media" => "🎵"
+            "bluetooth" => "📶"
+            "wifi" | "net_io" | "local_ip" | "publicip" => "🌐"
+            "weather" => "☁"
+            "locale" => "🗺"
+            "processes" | "init" => "🔧"
+            "container" => "🐳"
+            "custom" | "command" => "✨"
+            _ => ""
+        }
+    }
+    if key == "command" { module_icon("custom") } else { module_icon(key) }
+}
+
+/// Resolves `auto` icon style to `ascii` on raw Linux console / dumb terminals, else `nerd`.
+priv fn resolve_icon_style(req: str) -> str needs { std.sys.Env } {
+    let s = std.text.ascii_lower_str(req.trim())
+    if s != "auto" && !s.is_empty() { return s }
+    let term = std.text.ascii_lower_str(env_opt("TERM") ?? "")
+    if term == "linux" || term == "dumb" { "ascii" } else { "nerd" }
+}
+
+/// Returns the distro-specific Nerd Font icon.
+priv fn distro_icon(distro_name: str) -> str {
+    let lower = std.text.ascii_lower_str(distro_name)
+    if lower.contains("arch") || lower.contains("cachy") { "󰣇" }
+    else if lower.contains("ubuntu") { "󰕈" }
+    else if lower.contains("fedora") || lower.contains("bazzite") || lower.contains("nobara") { "󰣛" }
+    else if lower.contains("debian") { "󰣚" }
+    else if lower.contains("nixos") { "󱄅" }
+    else if lower.contains("gentoo") { "󰣨" }
+    else if lower.contains("manjaro") { "󱘊" }
+    else if lower.contains("mint") { "󰣭" }
+    else if lower.contains("alpine") { "󰣠" }
+    else if lower.contains("suse") { "󰣡" }
+    else if lower.contains("kali") { "󰣳" }
+    else if lower.contains("pop") { "󰣩" }
+    else if lower.contains("endeavour") { "󰣫" }
+    else if lower.contains("artix") { "󰣢" }
+    else if lower.contains("void") { "󰣲" }
+    else if lower.contains("freebsd") || lower.contains("bsd") { "󰣶" }
+    else { "󰌽" }
+}
+
+/// Detects `user@hostname` header string.
+priv fn detect_user_host() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let user = env_opt("USER") ?? env_opt("LOGNAME") ?? "user"
+    let host = read_trimmed_opt("/proc/sys/kernel/hostname")
+        ?? read_trimmed_opt("/etc/hostname")
+        ?? env_opt("HOSTNAME")
+        ?? "localhost"
+    .Some("${user}@${host}")
+}
+
+/// Parses `/etc/os-release` content into a display OS name.
+priv fn parse_os_release(content: str) -> Option<str> {
+    let pretty: Option<str> = .None
+    let name: Option<str> = .None
+    let version: Option<str> = .None
+    for raw_line in content.lines() {
+        let line = raw_line.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        let key = k.trim()
+        let val = unquote(v)
+        if key == "PRETTY_NAME" {
+            pretty = .Some(val)
+        } else if key == "NAME" {
+            name = .Some(val)
+        } else if key == "VERSION" {
+            version = .Some(val)
+        }
+    }
+    if pretty is .Some(p) && !p.is_empty() { return .Some(p) }
+    match (name, version) {
+        (.Some(n), .Some(v)) if !n.is_empty() && !v.is_empty() => .Some("${n} ${v}")
+        (.Some(n), _) if !n.is_empty() => .Some(n)
+        (_, .Some(v)) if !v.is_empty() => .Some(v)
+        _ => .None
+    }
+}
+
+/// Extracts `ID` or `PRETTY_NAME` from `/etc/os-release` for auto logo selection.
+priv fn parse_os_id(content: str) -> Option<str> {
+    let id_val: Option<str> = .None
+    for raw_line in content.lines() {
+        let line = raw_line.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let .Some((k, v)) = split_once_pair(line, "=") else { continue }
+        if k.trim() == "ID" {
+            let val = unquote(v)
+            if !val.is_empty() { id_val = .Some(val) }
+        }
+    }
+    match id_val {
+        .Some(v) => .Some(v)
+        .None => parse_os_release(content)
+    }
+}
+
+priv fn read_os_release_text() -> Option<str> needs { std.sys.Fs } {
+    match read_file_opt("/etc/os-release") {
+        .Some(v) => .Some(v)
+        .None => read_file_opt("/usr/lib/os-release")
+    }
+}
+
+priv fn detect_os_from(os_rel: Option<str>) -> Option<str> {
+    parse_os_release(os_rel?)
+}
+
+priv fn detect_os_id_from(os_rel: Option<str>) -> str {
+    let .Some(content) = os_rel else { return "linux" }
+    parse_os_id(content) ?? "linux"
+}
+
+/// Combines vendor and product/board name without duplicating prefix.
+priv fn parse_host_pair(vendor: str, product: str) -> Option<str> {
+    let v = vendor.trim()
+    let p = product.trim()
+    if v.is_empty() && p.is_empty() {
+        .None
+    } else if p.is_empty() {
+        .Some(v)
+    } else if v.is_empty() || starts_with_ci(p, v) {
+        .Some(p)
+    } else {
+        .Some("${v} ${p}")
+    }
+}
+
+priv fn detect_host() -> Option<str> needs { std.sys.Fs } {
+    let v: Option<str> = match read_file_opt("/sys/devices/virtual/dmi/id/sys_vendor") {
+        .Some(s) => .Some(s)
+        .None => read_file_opt("/sys/class/dmi/id/sys_vendor")
+    }
+    let p: Option<str> = match read_file_opt("/sys/devices/virtual/dmi/id/product_name") {
+        .Some(s) => .Some(s)
+        .None => read_file_opt("/sys/class/dmi/id/product_name")
+    }
+    if v.is_none() && p.is_none() {
+        let .Some(dt) = read_file_opt("/sys/firmware/devicetree/base/model") else { return .None }
+        let clean = trim_nuls(dt)
+        return if clean.is_empty() { .None } else { .Some(clean) }
+    }
+    parse_host_pair(v ?? "", p ?? "")
+}
+
+priv fn detect_board() -> Option<str> needs { std.sys.Fs } {
+    let v: Option<str> = match read_file_opt("/sys/devices/virtual/dmi/id/board_vendor") {
+        .Some(s) => .Some(s)
+        .None => read_file_opt("/sys/class/dmi/id/board_vendor")
+    }
+    let n: Option<str> = match read_file_opt("/sys/devices/virtual/dmi/id/board_name") {
+        .Some(s) => .Some(s)
+        .None => read_file_opt("/sys/class/dmi/id/board_name")
+    }
+    parse_host_pair(v ?? "", n ?? "")
+}
+
+/// Parses `Linux version <ver> ...` from `/proc/version`.
+priv fn parse_kernel(content: str) -> Option<str> {
+    let parts = std.text.split_whitespace(content)
+    if parts.len() >= 3 && parts[0] == "Linux" && parts[1] == "version" {
+        .Some(parts[2].clone())
+    } else {
+        .None
+    }
+}
+
+priv fn detect_kernel_from(proc_ver: Option<str>) -> Option<str> needs { std.sys.Fs } {
+    if proc_ver is .Some(v) {
+        if parse_kernel(v) is .Some(k) { return .Some(k) }
+    }
+    read_trimmed_opt("/proc/sys/kernel/osrelease")
+}
+
+/// Formats uptime seconds read from `/proc/uptime`.
+priv fn parse_uptime(content: str) -> Option<str> {
+    let parts = std.text.split_whitespace(content)
+    if parts.is_empty() { return .None }
+    let first = parts[0].clone()
+    let int_part = if split_once_pair(first, ".") is .Some((left, _)) { left } else { first }
+    if int_part.starts_with("-") { return .None }
+    let total = parse_u64_prefix(int_part)?
+    let days = total / 86400
+    let hours = (total % 86400) / 3600
+    let mins = (total % 3600) / 60
+    let secs = total % 60
+    if days > 0 {
+        let d = if days == 1 { "day" } else { "days" }
+        if hours > 0 {
+            let h = if hours == 1 { "hour" } else { "hours" }
+            .Some("${days} ${d}, ${hours} ${h}")
+        } else if mins > 0 {
+            let m = if mins == 1 { "min" } else { "mins" }
+            .Some("${days} ${d}, ${mins} ${m}")
+        } else {
+            .Some("${days} ${d}")
+        }
+    } else if hours > 0 {
+        let h = if hours == 1 { "hour" } else { "hours" }
+        if mins > 0 {
+            let m = if mins == 1 { "min" } else { "mins" }
+            .Some("${hours} ${h}, ${mins} ${m}")
+        } else {
+            .Some("${hours} ${h}")
+        }
+    } else if mins > 0 {
+        let m = if mins == 1 { "min" } else { "mins" }
+        .Some("${mins} ${m}")
+    } else {
+        let s = if secs == 1 { "sec" } else { "secs" }
+        .Some("${secs} ${s}")
+    }
+}
+
+priv fn detect_uptime() -> Option<str> needs { std.sys.Fs } {
+    parse_uptime(read_file_opt("/proc/uptime")?)
+}
+
+/// Parses `/proc/meminfo` (with optional ZFS ARC KiB deduction).
+priv fn parse_meminfo(content: str, zfs_arc_kb: u64) -> Option<str> {
+    let mem_total: Option<u64> = .None
+    let mem_avail: Option<u64> = .None
+    let mem_free: Option<u64> = .None
+    let buffers: Option<u64> = .None
+    let cached: Option<u64> = .None
+    for line in content.lines() {
+        let .Some((k, rest)) = split_once_pair(line, ":") else { continue }
+        match k.trim() {
+            "MemTotal" => mem_total = parse_u64_prefix(rest)
+            "MemAvailable" => mem_avail = parse_u64_prefix(rest)
+            "MemFree" => mem_free = parse_u64_prefix(rest)
+            "Buffers" => buffers = parse_u64_prefix(rest)
+            "Cached" => cached = parse_u64_prefix(rest)
+            _ => ()
+        }
+        if mem_total.is_some() && mem_avail.is_some() { break }
+    }
+    let total = mem_total?
+    let avail = match mem_avail {
+        .Some(a) => a
+        .None => mem_free? + (buffers ?? 0) + (cached ?? 0)
+    }
+    let used_raw = if total > avail { total - avail } else { 0 }
+    let arc = std.num.min(zfs_arc_kb, used_raw)
+    .Some("${format_kb(used_raw - arc)} / ${format_kb(total)}")
+}
+
+priv fn read_zfs_arc_kb() -> u64 needs { std.sys.Fs } {
+    let .Some(content) = read_file_opt("/proc/spl/kstat/zfs/arcstats") else { return 0 }
+    for line in content.lines() {
+        let parts = std.text.split_whitespace(line)
+        if parts.len() >= 3 && parts[0] == "size" {
+            if parse_u64_prefix(parts[2]) is .Some(b) { return b / 1024 }
+        }
+    }
+    0
+}
+
+priv fn detect_memory_from(meminfo: Option<str>) -> Option<str> needs { std.sys.Fs } {
+    parse_meminfo(meminfo?, read_zfs_arc_kb())
+}
+
+/// Parses swap usage from `/proc/meminfo`, returning `.None` if swap is 0.
+priv fn parse_swap(content: str) -> Option<str> {
+    let swap_total: Option<u64> = .None
+    let swap_free: Option<u64> = .None
+    for line in content.lines() {
+        let .Some((k, rest)) = split_once_pair(line, ":") else { continue }
+        match k.trim() {
+            "SwapTotal" => swap_total = parse_u64_prefix(rest)
+            "SwapFree" => swap_free = parse_u64_prefix(rest)
+            _ => ()
+        }
+        if swap_total.is_some() && swap_free.is_some() { break }
+    }
+    let total = swap_total?
+    if total == 0 { return .None }
+    let free = swap_free?
+    if free > total { return .None }
+    .Some("${format_kb(total - free)} / ${format_kb(total)}")
+}
+
+priv fn detect_swap_from(meminfo: Option<str>) -> Option<str> {
+    parse_swap(meminfo?)
+}
+
+/// Strips a trailing ` @ X.XXGHz` suffix when a measured boost clock will be shown.
+priv fn strip_base_clock(model: str) -> str {
+    let .Some(idx) = rfind_opt(model, " @ ") else { return model.clone() }
+    let tail_v: view str = model[(idx + 3)..]
+    let lower = std.text.ascii_lower_str(tail_v.trim())
+    if !lower.ends_with("ghz") && !lower.ends_with("mhz") { return model.clone() }
+    let num_v: view str = lower[0..(lower.len() - 3)]
+    let num_t = num_v.trim()
+    if num_t.is_empty() { return model.clone() }
+    let bytes: [u8] = num_t
+    for c in bytes {
+        if !((c >= '0' && c <= '9') || c == '.') { return model.clone() }
+    }
+    let head_v: view str = model[0..idx]
+    head_v.trim_end()
+}
+
+/// Parses `/proc/cpuinfo` and optional boost MHz into `Model (N) @ X.XX GHz`.
+priv fn parse_cpuinfo(content: str, boost_mhz: Option<u64>) -> Option<str> {
+    let model: Option<str> = .None
+    let fallback: Option<str> = .None
+    let threads: u64 = 0
+    for line in content.lines() {
+        let .Some((k, v)) = split_once_pair(line, ":") else { continue }
+        let key = std.text.ascii_lower_str(k.trim())
+        if key == "model name" {
+            if model.is_none() {
+                let c = collapse_spaces(v)
+                if !c.is_empty() { model = .Some(c) }
+            }
+        } else if key == "hardware" || key == "model" {
+            if fallback.is_none() {
+                let c = collapse_spaces(v)
+                if !c.is_empty() { fallback = .Some(c) }
+            }
+        } else if key == "processor" {
+            if is_all_digits(v.trim()) {
+                threads += 1
+            } else if fallback.is_none() {
+                let c = collapse_spaces(v)
+                if !c.is_empty() { fallback = .Some(c) }
+            }
+        }
+    }
+    let chosen = model ?? fallback?
+    if threads == 0 { return .None }
+    match boost_mhz {
+        .Some(mhz) if mhz > 0 => {
+            .Some("${strip_base_clock(chosen)} (${threads}) @ ${format_ratio_2(mhz, 1000)} GHz")
+        }
+        _ => .Some("${chosen} (${threads})")
+    }
+}
+
+priv fn read_cpu_boost_mhz() -> Option<u64> needs { std.sys.Fs } {
+    for p in [
+        "/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq",
+        "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq",
+    ] {
+        if read_trimmed_opt(p) is .Some(t) {
+            if parse_u64_prefix(t) is .Some(khz) && khz > 0 {
+                return .Some(khz / 1000)
+            }
+        }
+    }
+    .None
+}
+
+priv fn detect_cpu() -> Option<str> needs { std.sys.Fs } {
+    parse_cpuinfo(read_file_opt("/proc/cpuinfo")?, read_cpu_boost_mhz())
+}
+
+/// Parses `PPid:` from `/proc/<pid>/status`.
+priv fn read_ppid_path(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let content = read_file_opt(path)?
+    for line in content.lines() {
+        if line.starts_with("PPid:") {
+            let rest_v: view str = line[5..]
+            return parse_u64_prefix(rest_v.trim())
+        }
+    }
+    .None
+}
+
+priv fn known_shell(name: str) -> Option<str> {
+    for s in [
+        "bash", "dash", "sh", "zsh", "fish", "nu", "nushell", "ksh", "ksh93",
+        "mksh", "pdksh", "oksh", "tcsh", "csh", "yash", "elvish", "xonsh", "ash",
+    ] {
+        if name == s { return .Some(s.clone()) }
+    }
+    .None
+}
+
+priv fn detect_shell() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let pid = read_ppid_path("/proc/self/status") ?? 0
+    for _ in 0..16 {
+        if pid <= 1 { break }
+        if read_trimmed_opt("/proc/${pid}/comm") is .Some(comm) {
+            if known_shell(comm) is .Some(s) { return .Some(s) }
+            if split_once_pair(comm, "-") is .Some((stem, _)) {
+                if known_shell(stem) is .Some(s) { return .Some(s) }
+            }
+        }
+        match read_ppid_path("/proc/${pid}/status") {
+            .Some(next) if next > 0 && next != pid => pid = next
+            _ => break
+        }
+    }
+    let sh = env_opt("SHELL")?
+    let name = base_name(sh)
+    if name.is_empty() { .None } else { .Some(name) }
+}
+
+priv fn normalize_desktop(raw: str) -> Option<str> {
+    let t = raw.trim()
+    if t.is_empty() { return .None }
+    let stem = strip_ext(base_name(t), ".desktop")
+    if stem.is_empty() { return .None }
+    let mapped = match std.text.ascii_lower_str(stem) {
+        "plasma" | "plasmawayland" | "plasma-x11" | "kde" | "kde-plasma" | "kde5" | "kde6" => "KDE"
+        "gnome" | "gnome-xorg" | "gnome-wayland" | "gnome-classic" | "ubuntu" => "GNOME"
+        "xfce" | "xfce4" | "xfce-session" => "XFCE"
+        "cinnamon" | "cinnamon2d" => "Cinnamon"
+        "mate" => "MATE"
+        "lxqt" => "LXQt"
+        "lxde" => "LXDE"
+        "budgie" | "budgie-desktop" => "Budgie"
+        "pantheon" => "Pantheon"
+        "cosmic" | "cosmic-session" => "COSMIC"
+        "sway" => "Sway"
+        "hyprland" => "Hyprland"
+        "niri" => "Niri"
+        "i3" => "i3"
+        "openbox" => "Openbox"
+        "fluxbox" => "Fluxbox"
+        "deepin" => "Deepin"
+        "enlightenment" => "Enlightenment"
+        "icewm" => "IceWM"
+        "unity" => "Unity"
+        _ => stem
+    }
+    .Some(mapped)
+}
+
+priv fn match_wm_name(s: str) -> Option<str> {
+    let lower = std.text.ascii_lower_str(s)
+    if lower.contains("kde") || lower.contains("plasma") { .Some("KWin") }
+    else if lower.contains("gnome") { .Some("Mutter") }
+    else if lower.contains("cinnamon") || lower.contains("muffin") { .Some("Muffin") }
+    else if lower.contains("mate") || lower.contains("marco") { .Some("Marco") }
+    else if lower.contains("hyprland") { .Some("Hyprland") }
+    else if lower.contains("sway") { .Some("Sway") }
+    else if lower.contains("mango") { .Some("MangoWM") }
+    else if lower.contains("niri") { .Some("Niri") }
+    else if lower.contains("river") { .Some("River") }
+    else if lower.contains("dwl") { .Some("dwl") }
+    else if lower.contains("wayfire") { .Some("Wayfire") }
+    else if lower.contains("labwc") { .Some("labwc") }
+    else if lower.contains("cosmic") { .Some("COSMIC") }
+    else if lower.contains("xfce") || lower.contains("xfwm") { .Some("Xfwm4") }
+    else if lower.contains("i3") { .Some("i3") }
+    else if lower.contains("bspwm") { .Some("bspwm") }
+    else if lower.contains("awesome") { .Some("awesome") }
+    else if lower.contains("qtile") { .Some("Qtile") }
+    else if lower.contains("openbox") { .Some("Openbox") }
+    else if lower.contains("dwm") { .Some("dwm") }
+    else { .None }
+}
+
+priv fn format_desktop(de: str, wm: str, wm_type: str) -> Option<str> {
+    let d = de.trim()
+    let w = wm.trim()
+    let t = wm_type.trim()
+    if d.is_empty() && w.is_empty() { return .None }
+    let same = !d.is_empty() && !w.is_empty() && std.text.ascii_lower_str(d) == std.text.ascii_lower_str(w)
+    if !d.is_empty() && (w.is_empty() || same) {
+        if t.is_empty() { .Some(d) } else { .Some("${d} (${t})") }
+    } else if d.is_empty() {
+        if t.is_empty() { .Some(w) } else { .Some("${w} (${t})") }
+    } else if t.is_empty() {
+        .Some("${d} (${w})")
+    } else {
+        .Some("${d} (${w} ${t})")
+    }
+}
+
+priv fn detect_desktop_env_only() -> (str, str, str) needs { std.sys.Env } {
+    let de = ""
+    if env_opt("XDG_CURRENT_DESKTOP") is .Some(raw) {
+        for tok in raw.split(":") {
+            if normalize_desktop(tok) is .Some(name) { de = name }
+        }
+    }
+    if de.is_empty() {
+        if env_opt("DESKTOP_SESSION") is .Some(ds) {
+            de = normalize_desktop(ds) ?? ""
+        }
+    }
+    let wm_type = if env_opt("WAYLAND_DISPLAY").is_some() {
+        "Wayland"
+    } else if env_opt("XDG_SESSION_TYPE") is .Some(st) {
+        let l = std.text.ascii_lower_str(st)
+        if l == "wayland" { "Wayland" }
+        else if l == "x11" { "X11" }
+        else if l == "tty" || l == "unspecified" { "" }
+        else { st }
+    } else if env_opt("DISPLAY").is_some() {
+        "X11"
+    } else {
+        ""
+    }
+    let wm = if env_opt("HYPRLAND_INSTANCE_SIGNATURE").is_some() { "Hyprland" }
+        else if env_opt("SWAYSOCK").is_some() { "Sway" }
+        else if env_opt("I3SOCK").is_some() { "i3" }
+        else if env_opt("RIVER_RUNTIME_DIR").is_some() { "River" }
+        else {
+            match_wm_name(de) ?? match_wm_name(env_opt("DESKTOP_SESSION") ?? "") ?? ""
+        }
+    (de, wm, wm_type)
+}
+
+priv fn scan_wm_from_proc(proc_entries: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    for pname in proc_entries {
+        if !is_all_digits(pname) { continue }
+        if read_trimmed_opt("/proc/${pname}/comm") is .Some(comm) {
+            let hit = match comm {
+                "kwin_wayland" | "kwin_x11" => "KWin"
+                "mutter" | "gnome-shell" => "Mutter"
+                "cinnamon" | "muffin" => "Muffin"
+                "marco" => "Marco"
+                "sway" => "Sway"
+                "hyprland" | "Hyprland" => "Hyprland"
+                "mangowm" | "mango" => "MangoWM"
+                "niri" => "Niri"
+                "river" => "River"
+                "dwl" => "dwl"
+                "wayfire" => "Wayfire"
+                "labwc" => "labwc"
+                "cosmic-comp" => "COSMIC"
+                "xfwm4" => "Xfwm4"
+                "openbox" => "Openbox"
+                "i3" => "i3"
+                "bspwm" => "bspwm"
+                "awesome" => "awesome"
+                "qtile" => "Qtile"
+                "dwm" => "dwm"
+                _ => ""
+            }
+            if !hit.is_empty() {
+                return .Some(hit)
+            }
+        }
+    }
+    .None
+}
+
+priv fn format_terminal_name(raw: str) -> str {
+    match std.text.ascii_lower_str(raw) {
+        "vscode" => "Visual Studio Code"
+        "iterm.app" => "iTerm2"
+        "apple_terminal" => "Apple Terminal"
+        "ghostty" => "Ghostty"
+        "wezterm" => "WezTerm"
+        "warpterminal" => "Warp"
+        "alacritty" => "Alacritty"
+        "kitty" => "kitty"
+        "foot" => "foot"
+        "konsole" => "Konsole"
+        "tabby" => "Tabby"
+        _ => raw.clone()
+    }
+}
+
+priv fn match_terminal_comm(raw: str) -> Option<str> {
+    let n = std.text.ascii_lower_str(raw.trim())
+    if n.is_empty() { return .None }
+    if n.starts_with("gnome-terminal") { .Some("GNOME Terminal") }
+    else if n.starts_with("ptyxis") { .Some("Ptyxis") }
+    else if n.starts_with("kgx") { .Some("GNOME Console") }
+    else if n.starts_with("konsole") { .Some("Konsole") }
+    else if n.starts_with("kitty") { .Some("kitty") }
+    else if n.starts_with("alacritty") { .Some("Alacritty") }
+    else if n.starts_with("ghostty") { .Some("Ghostty") }
+    else if n.starts_with("wezterm") { .Some("WezTerm") }
+    else if n.starts_with("foot") { .Some("foot") }
+    else if n.starts_with("xfce4-terminal") { .Some("XFCE Terminal") }
+    else if n.starts_with("mate-terminal") { .Some("MATE Terminal") }
+    else if n.starts_with("terminator") { .Some("Terminator") }
+    else if n.starts_with("tilix") { .Some("Tilix") }
+    else if n.starts_with("blackbox") { .Some("BlackBox") }
+    else if n.starts_with("contour") { .Some("Contour") }
+    else if n.starts_with("urxvt") || n.starts_with("rxvt-unicode") { .Some("urxvt") }
+    else if n.starts_with("xterm") { .Some("xterm") }
+    else if n.starts_with("qterminal") { .Some("QTerminal") }
+    else if n.starts_with("lxterminal") { .Some("LXTerminal") }
+    else if n.starts_with("guake") { .Some("Guake") }
+    else if n.starts_with("yakuake") { .Some("Yakuake") }
+    else if n.starts_with("tabby") { .Some("Tabby") }
+    else if n.starts_with("warp") { .Some("Warp") }
+    else if n.starts_with("hyper") { .Some("Hyper") }
+    else if n.starts_with("rio") { .Some("Rio") }
+    else if n == "st" || n.starts_with("st-256color") { .Some("st") }
+    else { .None }
+}
+
+priv fn detect_terminal() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let mux = env_opt("TERM_PROGRAM")
+    if mux is .Some(p) {
+        let lp = std.text.ascii_lower_str(p)
+        if lp != "tmux" && lp != "screen" {
+            return .Some(format_terminal_name(p))
+        }
+    }
+    if env_opt("GHOSTTY_RESOURCES_DIR").is_some() { return .Some("Ghostty") }
+    if env_opt("KITTY_WINDOW_ID").is_some() || env_opt("KITTY_PID").is_some() { return .Some("kitty") }
+    if env_opt("ALACRITTY_WINDOW_ID").is_some() || env_opt("ALACRITTY_SOCKET").is_some() { return .Some("Alacritty") }
+    if env_opt("WEZTERM_PANE").is_some() || env_opt("WEZTERM_EXECUTABLE").is_some() { return .Some("WezTerm") }
+    if env_opt("FOOT_SERVER_PATH").is_some() { return .Some("foot") }
+    if env_opt("KONSOLE_VERSION").is_some() { return .Some("Konsole") }
+    if env_opt("PTYXIS_VERSION").is_some() { return .Some("Ptyxis") }
+    if env_opt("KGX_VERSION").is_some() { return .Some("GNOME Console") }
+    if env_opt("WT_SESSION").is_some() || env_opt("WT_PROFILE_ID").is_some() { return .Some("Windows Terminal") }
+    if env_opt("TILIX_ID").is_some() { return .Some("Tilix") }
+    if env_opt("BLACKBOX_VERSION").is_some() { return .Some("BlackBox") }
+    if env_opt("RIO_VERSION").is_some() { return .Some("Rio") }
+    if env_opt("CONTOUR_VERSION").is_some() { return .Some("Contour") }
+    if env_opt("TERMINOLOGY").is_some() { return .Some("Terminology") }
+    if env_opt("TABBY_CONFIG_DIRECTORY").is_some() { return .Some("Tabby") }
+    if env_opt("HYPER_TERM").is_some() { return .Some("Hyper") }
+    if env_opt("WARP_IS_LOCAL_SHELL_SESSION").is_some() { return .Some("Warp") }
+    if env_opt("TERMINAL_EMULATOR") is .Some(emu) { return .Some(format_terminal_name(emu)) }
+
+    let pid = read_ppid_path("/proc/self/status") ?? 0
+    for _ in 0..16 {
+        if pid <= 1 { break }
+        if read_trimmed_opt("/proc/${pid}/comm") is .Some(comm) {
+            if match_terminal_comm(comm) is .Some(t) { return .Some(t) }
+        }
+        match read_ppid_path("/proc/${pid}/status") {
+            .Some(next) if next > 0 && next != pid => pid = next
+            _ => break
+        }
+    }
+    if mux is .Some(m) { return .Some(format_terminal_name(m)) }
+    if env_opt("VTE_VERSION").is_some() { return .Some("VTE") }
+    if env_opt("TERM") is .Some(term) && term != "dumb" { return .Some(term) }
+    .None
+}
+
+priv fn detect_locale() -> Option<str> needs { std.sys.Env } {
+    match env_opt("LC_ALL") {
+        .Some(v) => .Some(v)
+        .None => env_opt("LANG")
+    }
+}
+
+priv fn detect_processes_from(proc_entries: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    if proc_entries.is_empty() { return .None }
+    let count: u64 = 0
+    for name in proc_entries {
+        if is_all_digits(name) { count += 1 }
+    }
+    if count == 0 { return .None }
+    if read_file_opt("/proc/loadavg") is .Some(la) {
+        let parts = std.text.split_whitespace(la)
+        if !parts.is_empty() { return .Some("${count} (load ${parts[0]})") }
+    }
+    .Some("${count}")
+}
+
+priv fn identify_init(raw: str) -> Option<str> {
+    let l = std.text.ascii_lower_str(raw)
+    if l.contains("systemd") { .Some("systemd") }
+    else if l.contains("openrc") { .Some("OpenRC") }
+    else if l.contains("runit") { .Some("runit") }
+    else if l.contains("dinit") { .Some("dinit") }
+    else if l.contains("s6") { .Some("s6") }
+    else if l.contains("shepherd") { .Some("GNU Shepherd") }
+    else if l.contains("busybox") { .Some("BusyBox init") }
+    else { .None }
+}
+
+priv fn is_container_env() -> bool needs { std.sys.Env, std.sys.Fs } {
+    if path_exists("/.dockerenv") || path_exists("/run/.containerenv") { return true }
+    if read_trimmed_opt("/run/systemd/container").is_some() { return true }
+    if read_file_opt("/proc/1/cgroup") is .Some(cg) {
+        let l = std.text.ascii_lower_str(cg)
+        for m in ["docker", "podman", "libpod", "lxc", "lxd", "kubepods", "containerd", "buildkit", "systemd-nspawn"] {
+            if l.contains(m) { return true }
+        }
+    }
+    env_opt("container").is_some() || env_opt("CONTAINER_ID").is_some()
+}
+
+priv fn detect_init() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if is_container_env() { return .None }
+    if (try std.sys.Fs.read_link("/proc/1/exe")).ok() is .Some(exe) {
+        if identify_init(exe) is .Some(n) { return .Some(n) }
+        let name = base_name(exe)
+        if !name.is_empty() && name != "init" && name != "exe" { return .Some(name) }
+    }
+    if read_trimmed_opt("/proc/1/comm") is .Some(comm) {
+        if identify_init(comm) is .Some(n) { return .Some(n) }
+        if comm != "exe" { return .Some(comm) }
+    }
+    .None
+}
+
+priv fn format_runtime(raw: str) -> str {
+    match std.text.ascii_lower_str(raw.trim()) {
+        "docker" => "Docker"
+        "podman" => "Podman"
+        "lxc" => "LXC"
+        "systemd-nspawn" | "nspawn" => "systemd-nspawn"
+        "kubevirt" => "KubeVirt"
+        "distrobox" => "Distrobox"
+        "toolbx" | "toolbox" => "Toolbx"
+        "orbstack" => "OrbStack"
+        other => other
+    }
+}
+
+priv fn detect_container_from(proc_ver: Option<str>) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if path_exists("/run/.toolboxenv") { return .Some("Toolbx") }
+    if env_opt("CONTAINER_ID").is_some() || env_opt("DISTROBOX_ENTERED").is_some() || path_exists("/run/host") {
+        return .Some("Distrobox")
+    }
+    if path_exists("/run/.containerenv") { return .Some("Podman") }
+    if path_exists("/.dockerenv") { return .Some("Docker") }
+    if path_exists("/run/orbstack") || path_exists("/.orbstack") { return .Some("OrbStack") }
+    if read_trimmed_opt("/run/systemd/container") is .Some(c) { return .Some(format_runtime(c)) }
+    for p in ["/proc/1/cgroup", "/proc/self/cgroup"] {
+        if read_file_opt(p) is .Some(cg) {
+            if cg.contains("lxc") || cg.contains("lxd") { return .Some("LXC") }
+        }
+    }
+    if path_exists("/.flatpak-info") || env_opt("FLATPAK_ID").is_some() { return .Some("Flatpak") }
+    if env_opt("SNAP").is_some() { return .Some("Snap") }
+    if proc_ver is .Some(ver) {
+        let lv = std.text.ascii_lower_str(ver)
+        if lv.contains("microsoft") || lv.contains("wsl") {
+            let rel = std.text.ascii_lower_str(read_file_opt("/proc/sys/kernel/osrelease") ?? "")
+            if lv.contains("wsl2") || rel.contains("wsl2") { return .Some("WSL2") }
+            if rel.contains("4.4.0") { return .Some("WSL1") }
+            return .Some("WSL2")
+        }
+    }
+    let prod = read_file_opt("/sys/class/dmi/id/product_name") ?? ""
+    let vend = read_file_opt("/sys/class/dmi/id/sys_vendor") ?? ""
+    let combined = std.text.ascii_lower_str("${prod} ${vend}")
+    if combined.contains("kvm") { .Some("KVM") }
+    else if combined.contains("qemu") { .Some("QEMU") }
+    else if combined.contains("virtualbox") || combined.contains("innotek") { .Some("VirtualBox") }
+    else if combined.contains("vmware") { .Some("VMware") }
+    else if combined.contains("bochs") { .Some("Bochs") }
+    else if combined.contains("hyper-v") || (combined.contains("microsoft") && combined.contains("virtual")) { .Some("Hyper-V") }
+    else if combined.contains("xen") { .Some("Xen") }
+    else if combined.contains("parallels") { .Some("Parallels") }
+    else { .None }
+}

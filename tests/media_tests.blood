@@ -1,0 +1,146 @@
+namespace bloodfetch
+
+test "graphics encoders: kitty placeholders, animation, sixel, iterm, halfblock, braille" {
+    let ph = build_kitty_placeholders(0x010203, 4, 2)
+    assert ph.len() == 2
+    assert ph[0].starts_with("\x1b[38;2;1;2;3m")
+    assert ph[0].ends_with("\x1b[39m")
+    assert visible_width(ph[0]) == 4 && visible_width(ph[1]) == 4
+
+    let f1: Vec<u8> = [255, 0, 0, 255, 0, 255, 0, 255]
+    let f2: Vec<u8> = [0, 0, 255, 255, 255, 255, 255, 255]
+    let seqs = build_kitty_sequences([(f1.clone(), 80), (f2, 120)], 2, 1, 2, 1, 42, true, .None, 0, "direct", "")
+    assert !seqs.is_empty() && seqs[0].contains("a=T,U=1,c=2,r=1")
+    let joined = std.text.join(seqs, "")
+    assert joined.contains("a=f") && joined.contains("a=a,q=2,i=42,r=1,z=80") && joined.contains("a=a,q=2,i=42,s=3,v=1")
+
+    let sixel = encode_sixel(f1.view_of(), 2, 1, "none")
+    assert sixel.starts_with("\x1bP0;1q\"1;1;2;1") && sixel.ends_with("\x1b\\")
+
+    let iterm = encode_iterm(b"test", 10, 5)
+    assert iterm.starts_with("\x1b]1337;File=inline=1;size=4;width=10;height=5;preserveAspectRatio=1:") && iterm.ends_with("\x07")
+
+    let hb = render_halfblock_rgba([255, 0, 0, 255, 0, 0, 255, 255], 1, 2)
+    assert hb.len() == 1 && hb[0].contains("▀")
+
+    let br_buf: Vec<u8> = Vec.filled<u8>(2 * 4 * 4, 255)
+    let br = render_braille_rgba(br_buf.view_of(), 2, 4)
+    assert br.len() == 1 && !br[0].is_empty()
+
+    assert wrap_mux("\x1b_Ga=d\x1b\\", .Tmux) == "\x1bPtmux;\x1b\x1b_Ga=d\x1b\x1b\\\x1b\\"
+    assert wrap_mux("\x1b_Ga=d\x1b\\", .Screen) == "\x1bP\x1b\x1b_Ga=d\x1b\x1b\\\x1b\\"
+    assert wrap_mux("\x1b_Ga=d\x1b\\", .Zellij) == "\x1b_Ga=d\x1b\\"
+    assert wrap_mux("\x1b_Ga=d\x1b\\", .None) == "\x1b_Ga=d\x1b\\"
+}
+
+test "kitty continuation chunks, delete seqs, C=1, delta rect, and braille alpha" {
+    let big1: Vec<u8> = Vec.with_capacity<u8>(8000)
+    let big2: Vec<u8> = Vec.with_capacity<u8>(8000)
+    loop (i: u64 = 0, s: u64 = 123456789) {
+        if i >= 8000 { break () }
+        let next = (s * 1664525 + 1013904223) & 0xFFFF_FFFF
+        big1.push((next & 0xFF).to_u8())
+        big2.push(((next >> 8) & 0xFF).to_u8())
+        continue(i + 1, next)
+    }
+    let seqs = build_kitty_sequences([(big1.clone(), 50), (big2, 60)], 50, 40, 10, 5, 77, true, .None, 3, "direct", "")
+    assert seqs.len() > 6
+    let cont_seen = false
+    for s in seqs {
+        if s.starts_with("\x1b_Gm=") {
+            cont_seen = true
+            assert !s.contains("a=f")
+        }
+    }
+    assert cont_seen && std.text.join(seqs, "").contains("s=3,v=4")
+    let direct = build_kitty_sequences([(big1, 50)], 50, 40, 10, 5, 78, false, .None, 0, "direct", "")
+    assert direct[0].contains(",C=1")
+    assert kitty_delete_seq(78, .None) == "\x1b_Ga=d,d=i,i=78,q=2\x1b\\"
+    assert kitty_delete_all_seq(.Tmux).starts_with("\x1bPtmux;")
+
+    let df1: Vec<u8> = Vec.filled<u8>(20 * 20 * 4, 10)
+    let df2: Vec<u8> = copy_slice_vec(df1.view_of())
+    df2[0] = 250; df2[1] = 20; df2[2] = 20; df2[3] = 255
+    let dseqs = build_kitty_sequences([(df1, 40), (df2, 40)], 20, 20, 4, 2, 99, true, .None, 0, "direct", "")
+    assert std.text.join(dseqs, "").contains("x=0,y=0,s=1,v=1,X=1")
+
+    let rgba: Vec<u8> = []
+    for y in 0..4 {
+        for x in 0..2 {
+            let v: u8 = if y < 2 { 220 } else { 20 }
+            let a: u8 = if y == 0 && x == 0 { 0 } else { 255 }
+            rgba.push(v); rgba.push(v); rgba.push(v); rgba.push(a)
+        }
+    }
+    let br = render_braille_rgba(rgba.view_of(), 2, 4)
+    assert br.len() == 1 && !br[0].contains("⣿")
+}
+
+test "octants, sextants, din99d, dithering, probe, and direct media positioning" {
+    for m in 0..64 {
+        assert sextant_cp(m.to_u8()) >= 0x20
+    }
+    assert octant_cp(0x00) == 0x20
+    assert octant_cp(0xFF) == 0x2588
+    assert octant_cp(0x0F) == 0x2580
+    assert octant_cp(0xF0) == 0x2584
+    assert octant_cp(0x01) == 0x1CEA8
+    assert octant_cp(0x14) == 0x1FBE6
+    assert octant_cp(0x28) == 0x1FBE7
+    for m in 1..256 {
+        assert octant_cp(m.to_u8()) > 0x20
+    }
+
+    let red = rgb_to_din99d(230, 30, 30)
+    let orange = rgb_to_din99d(240, 120, 20)
+    let cyan = rgb_to_din99d(20, 220, 230)
+    assert din99d_dist_sq(red, orange) < din99d_dist_sq(red, cyan)
+
+    let cell_rgba: Vec<u8> = []
+    for y in 0..8 {
+        for x in 0..4 {
+            let v: u8 = if y < 4 { 230 } else { 30 }
+            cell_rgba.push(v); cell_rgba.push(if x < 2 { 40 } else { 200 }); cell_rgba.push(80); cell_rgba.push(255)
+        }
+    }
+    let oct = render_block_cell_rgba(cell_rgba.view_of(), 4, 8, 4, "ordered")
+    let sex = render_block_cell_rgba(cell_rgba.view_of(), 4, 6, 3, "diffusion")
+    assert oct.len() == 2 && visible_width(oct[0]) == 2
+    assert sex.len() == 2 && visible_width(sex[0]) == 2
+    let asc = render_ascii_img_rgba(cell_rgba.view_of(), 4, 4)
+    assert asc.len() == 4 && visible_width(asc[0]) == 4
+
+    let fake_probe = "\x1bP>|ghostty 1.1.0\x1b\\\x1b[6;22;10t\x1b_Gi=31;OK\x1b\\\x1b[?62;4;22c"
+    let caps = parse_term_probe_reply(fake_probe)
+    assert caps.probed && caps.xtversion == "ghostty 1.1.0"
+    assert caps.cell_h == 22 && caps.cell_w == 10 && caps.kitty_ok && caps.sixel_da1
+
+    let dm_l = compose_direct_media("<IMG>", 2, 10, ["CARD"], 3, 2, "left")
+    assert dm_l.contains("<IMG>") && dm_l.contains("CARD") && dm_l.contains("\x1b[15C")
+    let dm_r = compose_direct_media("<IMG>", 2, 10, ["CARD"], 3, 2, "right")
+    assert dm_r.contains("<IMG>") && dm_r.contains("\x1b[9C")
+    let dm_t = compose_direct_media("<IMG>", 2, 10, ["CARD"], 3, 2, "top")
+    assert dm_t.contains("<IMG>") && dm_t.contains("\x1b[3B")
+    let dm_b = compose_direct_media("<IMG>", 2, 10, ["CARD"], 3, 2, "bottom")
+    assert dm_b.contains("<IMG>") && dm_b.contains("CARD\n")
+}
+
+test "ascii animation parsing, LRU cycling, and video filename check" {
+    let frames = parse_ascii_frames("A1\nA2\n===FRAME===\nB1\n---\nC1\n")
+    assert frames.len() == 3 && frames[0][0] == "A1" && frames[2][0] == "C1"
+    assert parse_ascii_frames("P1\x0cP2").len() == 2
+    assert cmp_natural("frame_2.txt", "frame_10.txt") is .Less
+    assert cmp_natural("02.txt", "01.txt") is .Greater
+    assert apply_ascii_colors(r"${c1}hi $2ok", ["<R>", "<B>"], true) == "<R><R>hi <B>ok\x1b[0m"
+    assert apply_ascii_colors("$1hi", ["<R>"], false) == "hi"
+
+    assert filter_candidate_images(["/tmp/a.png"], ["/tmp/a.png"]).len() == 1
+    let c2 = filter_candidate_images(["/tmp/a.png", "/tmp/b.png"], ["/tmp/a.png"])
+    assert c2.len() == 1 && c2[0] == "/tmp/b.png"
+    let c4 = filter_candidate_images(["/tmp/a.png", "/tmp/b.png", "/tmp/c.png", "/tmp/d.png"], ["/tmp/a.png", "/tmp/b.png", "/tmp/c.png"])
+    assert c4.len() == 1 && c4[0] == "/tmp/d.png"
+    let hist = update_recent_history(["/tmp/a.png", "/tmp/b.png", "/tmp/c.png"], "/tmp/d.png")
+    assert hist.len() == 3 && hist[0] == "/tmp/d.png" && hist[1] == "/tmp/a.png"
+
+    assert is_video_filename("/tmp/clip.MP4") && is_video_filename("demo.webm") && !is_video_filename("pic.png")
+}
