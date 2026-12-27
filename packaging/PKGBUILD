@@ -18,11 +18,11 @@ optdepends=(
   'docker: container count module'
   'podman: container count module'
 )
-source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+source=("${pkgname}::git+${url}.git#branch=main")
 sha256sums=('SKIP')
 
 build() {
-  cd "${srcdir}/${pkgname}-${pkgver}"
+  cd "${srcdir}/${pkgname}"
   if ! command -v blood >/dev/null 2>&1; then
     curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh
     export PATH="${HOME}/.blood/bin:${PATH}"
@@ -31,13 +31,13 @@ build() {
 }
 
 check() {
-  cd "${srcdir}/${pkgname}-${pkgver}"
+  cd "${srcdir}/${pkgname}"
   export PATH="${HOME}/.blood/bin:${PATH}"
   blood test
 }
 
 package() {
-  cd "${srcdir}/${pkgname}-${pkgver}"
+  cd "${srcdir}/${pkgname}"
   install -Dm755 bloodfetch "${pkgdir}/usr/bin/bloodfetch"
   install -Dm644 docs/bloodfetch.1 "${pkgdir}/usr/share/man/man1/bloodfetch.1"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

@@ -53,8 +53,8 @@ complete -c bloodfetch -l init -d 'Print shell startup init snippet' -xa 'bash z
 complete -c bloodfetch -l install-hook -d 'Install startup hook into shell rc' -xa 'bash zsh fish'
 complete -c bloodfetch -l uninstall-hook -d 'Remove startup hook from shell rc' -xa 'bash zsh fish'
 complete -c bloodfetch -l install-completions -d 'Install shell completions' -xa 'bash zsh fish'
-complete -c bloodfetch -l check-update -d 'Check GitHub releases for updates'
-complete -c bloodfetch -l update -d 'Download and install latest verified release'
+complete -c bloodfetch -l check-update -d 'Check GitHub main for updates'
+complete -c bloodfetch -l update -d 'Update via one-line installer'
 complete -c bloodfetch -l music-cover -d 'Use MPRIS album art as logo'
 complete -c bloodfetch -l no-music-cover -d 'Disable MPRIS album art'
 complete -c bloodfetch -l layout -d 'Card layout' -xa 'default bento'
@@ -110,8 +110,8 @@ _bloodfetch() {
         '--bar-style[Bar style]:style:(blocks smooth gradient line dots ascii)' \\
         '--vcenter[Center vertically]' \\
         '--no-vcenter[Disable vertical centering]' \\
-        '--check-update[Check GitHub releases for updates]' \\
-        '--update[Download and install latest verified release]' \\
+        '--check-update[Check GitHub main for updates]' \\
+        '--update[Update via one-line installer]' \\
         '--layout[Card layout]:layout:(default bento)' \\
         '--border-gradient[Border gradient stops]:stops:' \\
         '--music-cover[Use MPRIS album art as logo]' \\
@@ -412,12 +412,17 @@ priv fn compare_semver(a: str, b: str) -> i32 {
     0
 }
 
-priv fn extract_json_tag_name(body: str) -> Option<str> {
-    let .Some((_, after)) = split_once_pair(body, "\"tag_name\"") else { return .None }
-    let .Some((_, val_start)) = split_once_pair(after, ":") else { return .None }
-    let .Some((_, quoted)) = split_once_pair(val_start, "\"") else { return .None }
-    let .Some((tag, _)) = split_once_pair(quoted, "\"") else { return .None }
-    if tag.trim().is_empty() { .None } else { .Some(tag.trim()) }
+priv fn extract_package_version(body: str) -> Option<str> {
+    for line in body.lines() {
+        let t = line.trim()
+        if t.starts_with("version:") {
+            let .Some((_, quoted)) = split_once_pair(t, "\"") else { continue }
+            let .Some((ver, _)) = split_once_pair(quoted, "\"") else { continue }
+            let v = ver.trim()
+            if !v.is_empty() { return .Some(v) }
+        }
+    }
+    .None
 }
 
 priv fn run_check_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi } {
@@ -425,7 +430,7 @@ priv fn run_check_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi 
         .Some(r) if !r.trim().is_empty() => r.trim()
         _ => "MehmetCanWT/bloodfetch"
     }
-    let url = "https://api.github.com/repos/${repo}/releases/latest"
+    let url = "https://raw.githubusercontent.com/${repo}/main/package.blood"
     let .Some(body) = run_cmd_timeout(
         ["curl", "-fsSL", "--max-time", "4", "-H", "User-Agent: bloodfetch", url],
         4500,
@@ -433,14 +438,14 @@ priv fn run_check_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi 
         std.sys.Stdio.eprintln("bloodfetch: could not check updates from ${repo}")
         return 1
     }
-    let .Some(latest) = extract_json_tag_name(body) else {
-        std.sys.Stdio.eprintln("bloodfetch: no release tag found for ${repo}")
+    let .Some(latest) = extract_package_version(body) else {
+        std.sys.Stdio.eprintln("bloodfetch: could not parse version from ${repo}/main/package.blood")
         return 1
     }
     if compare_semver(VERSION, latest) < 0 {
-        return write_out_exit("update available: v${VERSION} -> ${latest}\ninstall: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash\n")
+        return write_out_exit("update available: v${VERSION} -> v${latest}\nupdate: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash -s -- --no-hook --no-config\n")
     }
-    write_out_exit("bloodfetch v${VERSION} is up to date (latest: ${latest})\n")
+    write_out_exit("bloodfetch v${VERSION} is up to date (latest: v${latest})\n")
 }
 
 priv fn run_self_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi } {
@@ -448,38 +453,27 @@ priv fn run_self_update() -> u8 needs { std.sys.Env, std.sys.Stdio, SysInfoFfi }
         .Some(r) if !r.trim().is_empty() => r.trim()
         _ => "MehmetCanWT/bloodfetch"
     }
-    let home = env_opt("HOME") ?? ""
-    let dest = match env_opt("BLOODFETCH_BIN") {
-        .Some(p) if !p.trim().is_empty() => p.trim()
-        _ => "${home}/.local/bin/bloodfetch"
-    }
-    let url = "https://api.github.com/repos/${repo}/releases/latest"
+    let url = "https://raw.githubusercontent.com/${repo}/main/package.blood"
     let .Some(body) = run_cmd_timeout(
         ["curl", "-fsSL", "--max-time", "5", "-H", "User-Agent: bloodfetch", url],
         5500,
     ) else {
-        std.sys.Stdio.eprintln("bloodfetch: could not reach GitHub Releases for ${repo}")
+        std.sys.Stdio.eprintln("bloodfetch: could not reach ${repo}")
         return 1
     }
-    let .Some(latest) = extract_json_tag_name(body) else {
-        std.sys.Stdio.eprintln("bloodfetch: no release tag found for ${repo}")
+    let .Some(latest) = extract_package_version(body) else {
+        std.sys.Stdio.eprintln("bloodfetch: could not parse version from ${repo}/main/package.blood")
         return 1
     }
     if compare_semver(VERSION, latest) >= 0 {
-        return write_out_exit("bloodfetch v${VERSION} is already up to date (latest: ${latest})\n")
+        return write_out_exit("bloodfetch v${VERSION} is already up to date (latest: v${latest})\n")
     }
-    let ver = if latest.starts_with("v") || latest.starts_with("V") {
-        let s: view str = latest[1..]
-        s.to_owned()
-    } else {
-        latest.clone()
-    }
-    let script = r#"set -eu; ver="$1"; repo="$2"; latest="$3"; dest="$4"; arch=$(uname -m); td=$(mktemp -d); trap 'rm -rf "$td"' EXIT; ar="bloodfetch-${ver}-linux-${arch}.tar.gz"; base="https://github.com/${repo}/releases/download/${latest}"; curl -fsSL "$base/$ar" -o "$td/$ar"; curl -fsSL "$base/SHA256SUMS.txt" -o "$td/SHA256SUMS.txt"; (cd "$td" && grep "  $ar\$" SHA256SUMS.txt > a.sha256 && sha256sum -c a.sha256 >/dev/null); tar -xzf "$td/$ar" -C "$td"; install -m 755 "$td/bloodfetch" "${dest}.tmp"; mv -f "${dest}.tmp" "$dest""#
-    let .Some(_) = run_cmd_timeout(["sh", "-c", script, "_", ver, repo.clone(), latest.clone(), dest.clone()], 30000) else {
+    let script = r#"set -eu; repo="$1"; curl -fsSL "https://raw.githubusercontent.com/${repo}/main/install.sh" | bash -s -- --no-hook --no-config"#
+    let .Some(_) = run_cmd_timeout(["sh", "-c", script, "_", repo.clone()], 120000) else {
         std.sys.Stdio.eprintln("bloodfetch: self-update failed (try: curl -fsSL https://raw.githubusercontent.com/${repo}/main/install.sh | bash)")
         return 1
     }
-    write_out_exit("updated bloodfetch: v${VERSION} -> ${latest} (${dest})\n")
+    write_out_exit("updated bloodfetch: v${VERSION} -> v${latest}\n")
 }
 
 priv fn run_theme_preview(cfg: Config, term_cols: u64, use_color: bool) -> u8 needs { std.sys.Stdio } {

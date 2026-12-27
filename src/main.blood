@@ -183,8 +183,8 @@ INTERACTIVE, REPO, SHELL & TOOLS:
       --init <SHELL>         Print shell startup init snippet (bash, zsh, fish)
       --install-hook <SHELL> Install startup hook in shell rc (bash, zsh, fish)
       --uninstall-hook <SH>  Remove startup hook from shell rc (bash, zsh, fish)
-      --check-update         Check GitHub releases for newer version
-      --update               Download and install latest SHA-256 verified release
+      --check-update         Check GitHub main for newer version
+      --update               Rebuild and install latest version via install.sh
       --music-cover / --no-music-cover  Use MPRIS album art as logo when playing
       --layout <MODE>        default or bento (two-column card layout)
       --border-gradient <S>  Multi-stop gradient border (e.g. #ff4e5c,#facc15,#4ade80)

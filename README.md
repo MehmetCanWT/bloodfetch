@@ -4,7 +4,7 @@
 
 **Fast, zero-bloat Linux system fetch written in [Blood](https://github.com/anomalyco/blood) with native C media & sysinfo shims.**
 
-[![Version](https://img.shields.io/badge/version-v1.2.0-dc2626?style=flat-square)](https://github.com/MehmetCanWT/bloodfetch/releases)
+[![Version](https://img.shields.io/badge/version-v1.2.0-dc2626?style=flat-square)](package.blood)
 [![Language](https://img.shields.io/badge/written%20in-Blood%20%2B%20C-b91c1c?style=flat-square)](https://github.com/anomalyco/blood)
 [![Binary](https://img.shields.io/badge/binary-1.74%20MiB-262626?style=flat-square)](#benchmarks)
 [![Latency](https://img.shields.io/badge/latency-~1.1%20ms-4ade80?style=flat-square)](#benchmarks)
@@ -26,7 +26,7 @@
 - **Full terminal graphics stack:** Kitty placeholders / direct / behind (`z=-1`) / animation / delta rects, Sixel (single-pass), iTerm2, Unicode 16.0 **octants & sextants**, DIN99d 2-means quantization, Bayer 4×4 & Floyd-Steinberg dithering, Braille, halfblock, ASCII art & animation, and `ffmpeg`/`ffplay` video playback.
 - **Next-level visuals:** `--music-cover` (MPRIS album art → `auto_color`), `--theme wal|pywal|wallust|matugen`, `--layout bento` (two-column boxed grid), `--border-gradient`, `--gradient`, `--header-style`, `--palette-style`, `--icon-style`, `--bar-style smooth|gradient`, `--vcenter`, real-time **3D rotating droplet (`--3d`)**, and standalone **SVG export (`--export-svg`)**.
 - **Resize-safe across windows:** Per-TTY pinned images (`~/.cache/bloodfetch/tty/`), card-width-aware layout (no unnecessary `...` truncation), and splash-only `SIGWINCH` redraw handlers for **Fish**, **Zsh**, and **Bash** that disarm on your first command.
-- **Zero-friction setup:** One-line installer (`install.sh`), SHA-256 verified `--update`, `--import-fastfetch`, `--no-config`, `--repo`, `--live` dashboard, `--setup` TUI configurator, completions for **5 shells** (Bash, Zsh, Fish, Nushell, Elvish), man page, Arch `PKGBUILD`, and Nix `flake.nix`.
+- **Zero-friction setup:** One-line installer (`install.sh`, builds straight from `main`), `--update`, `--import-fastfetch`, `--no-config`, `--repo`, `--live` dashboard, `--setup` TUI configurator, completions for **5 shells** (Bash, Zsh, Fish, Nushell, Elvish), man page, Arch `PKGBUILD`, and Nix `flake.nix`.
 
 ---
 
@@ -59,7 +59,7 @@ Exact commands used:
 
 ### One-Line Installer (Recommended)
 
-Downloads a SHA-256 verified release tarball when available, or falls back to building from source automatically:
+Clones `main`, installs the Blood compiler automatically if missing, builds a native release binary, and sets up completions, man page, default config (if absent), and resize-safe shell integration:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/MehmetCanWT/bloodfetch/main/install.sh | bash
@@ -68,7 +68,6 @@ curl -fsSL https://raw.githubusercontent.com/MehmetCanWT/bloodfetch/main/install
 Installer flags:
 
 ```sh
-bash ./install.sh --from-source               # build from local checkout / clone
 bash ./install.sh --prefix ~/.local --shell fish
 bash ./install.sh --no-hook --no-completions --no-config
 bash ./install.sh --uninstall                 # remove binary, hooks, completions & man page
@@ -112,8 +111,8 @@ bloodfetch --setup                  # interactive TUI configurator with live pre
 bloodfetch --theme-preview          # preview all built-in + external themes
 bloodfetch --logo-grid              # preview image or ASCII logo gallery
 bloodfetch --doctor                 # diagnostics (TTY, active probe, mux, cache)
-bloodfetch --check-update           # check GitHub releases for newer version
-bloodfetch --update                 # SHA-256 verified self-update
+bloodfetch --check-update           # check GitHub main for newer version
+bloodfetch --update                 # rebuild and install latest via install.sh
 ```
 
 ---

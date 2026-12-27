@@ -65,6 +65,7 @@ test "shell completions, cross-shell init, hook stripping, semver, fuzzy, and di
     assert compare_semver("v1.1.0", "1.1.0") == 0
     assert compare_semver("2.0.0", "1.9.9") == 1
     assert compare_semver("1.1.0-rc1", "1.1.0") == 0
+    assert extract_package_version("Package {\n    name: \"bloodfetch\"\n    version: \"1.2.0\"\n}\n") == .Some("1.2.0")
 }
 
 test "ffi run_cmd multiline, >64KiB drain, parallel cmds, pci batch, png encode, premultiplied resize" {
