@@ -2,6 +2,8 @@
 
 Fast, lightweight, zero-bloat Linux system fetch written in [Blood](https://github.com/anomalyco/blood) with native C media/sysinfo shims.
 
+![BloodFetch Preview](docs/preview.png)
+
 - **~1.7 MB** release binary
 - **~1.1–1.4 ms** warm default latency (`fast.cache` `v=3`), **~1.1 ms** cached image mode
 - **49 offline telemetry modules** (+ opt-in `publicip`, `weather`, and `updates`)
